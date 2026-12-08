@@ -69,6 +69,17 @@ module.exports = async (req, res) => {
         res.setHeader('Cache-Control', 'no-store');
         return res.status(200).json({ boards });
       }
+      if (q.tpl) {
+        const [h] = await redis([['HGETALL', 'tpls']]);
+        const o = toObj(h);
+        const tpls = Object.keys(o).map((id) => {
+          let m = o[id];
+          try { if (typeof m === 'string') m = JSON.parse(m); } catch (e) { m = {}; }
+          return { id, name: m.name || '', mode: m.mode === 'notice' ? 'notice' : 'chat', text: m.text || '', createdAt: m.createdAt || 0 };
+        }).sort((a, b) => a.createdAt - b.createdAt);
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(200).json({ tpls });
+      }
       if (!ID.test(q.id || '')) throw fail(400, 'bad id');
       const key = 'board:' + q.id;
       // 同じURLへのアクセスはVercelのCDNが3秒まとめるので、見ている人数が増えてもRedisの回数は増えにくい
@@ -105,6 +116,23 @@ module.exports = async (req, res) => {
         ['HSET', 'boards', id, meta(body, now)],
       ]);
       return res.status(200).json({ id, ver: now });
+    }
+
+    if (action === 'tplSave') {
+      const name = String(body.name || '').slice(0, 30);
+      const text = String(body.text || '').slice(0, 2000);
+      const mode = body.mode === 'notice' ? 'notice' : 'chat';
+      if (!name.trim() || !text.trim()) throw fail(400, 'empty');
+      const [len] = await redis([['HLEN', 'tpls']]);
+      if (Number(len) >= 50) throw fail(400, 'too many templates');
+      const id = (Math.random().toString(36).slice(2) + 'xxxxxxxx').slice(0, 8);
+      await redis([['HSET', 'tpls', id, JSON.stringify({ name, mode, text, createdAt: now })]]);
+      return res.status(200).json({ id });
+    }
+    if (action === 'tplDelete') {
+      if (!ID.test(body.id || '')) throw fail(400, 'bad id');
+      await redis([['HDEL', 'tpls', body.id]]);
+      return res.status(200).json({ ok: true });
     }
 
     const old = await existing(body.id);
