@@ -61,6 +61,7 @@ button:disabled,input:disabled,select:disabled{opacity:.45;cursor:not-allowed}
 #memo-stat{margin:0;font-size:13px;font-weight:800}
 #memo-warn{margin:0;padding-left:18px;font-size:13px;color:var(--accent)}
 #memo-warn:empty{display:none}
+#memo-text[readonly]{opacity:.6}
 #memo .row{align-items:flex-end}
 .note{margin:0;font-size:12px;color:var(--mute)}
 </style>
@@ -156,7 +157,7 @@ button:disabled,input:disabled,select:disabled{opacity:.45;cursor:not-allowed}
       <button type="button" class="btn" id="memo-fill" data-edit>配置から下書きを入れる</button>
       <button type="button" class="btn" id="memo-han" data-edit>英数字を半角に</button>
     </div>
-    <textarea id="memo-text" class="chat" rows="12" data-edit aria-label="告知文の下書き" placeholder="ここで告知文を考えられます。下書きはこの王城戦の記録と一緒に保存され、合言葉を知っている人と共有されます。"></textarea>
+    <textarea id="memo-text" class="chat" rows="12" aria-label="告知文の下書き" placeholder="ここで告知文を考えられます。下書きはこの王城戦の記録と一緒に保存され、合言葉を知っている人と共有されます。"></textarea>
     <p id="memo-stat" role="status"></p>
     <ul id="memo-warn"></ul>
     <div class="row" id="memo-copy"></div>
@@ -551,8 +552,8 @@ function draw(ctx,g){
         txt(ctx,state.castleName,p[0],ly,fs*0.9,'#ffffff','#0a1030');
         if(holder)txt(ctx,hname,p[0],ly+fs*0.9,fs*0.85,col,'#ffffff');}
     }else{
-      /* each cannon points away from the castle */
-      const pick=isoV?{n:['cn',false],s:['cs',false],e:['ce',false],w:['ce',true]}:{n:['ce',false],w:['ce',true],e:['cs',false],s:['cs',true]};
+      /* each cannon points at the castle */
+      const pick=isoV?{n:['cs',false],s:['cn',false],e:['ce',true],w:['ce',false]}:{n:['cs',true],w:['cs',false],e:['ce',true],s:['ce',false]};
       const img=IMG[pick[k][0]],up=k==='n';
       if(img){const h=isoV?u*1.45:u*1.5,dx=isoV?(k==='e'?u*0.25:k==='w'?-u*0.25:0):0,dy=isoV?(k==='n'?-u*0.3:k==='s'?u*0.3:0):0;
         const x=p[0]+dx,bottom=p[1]+dy+h*0.42,w=h*img.width/img.height,ly=up?bottom-h-fs*0.25:bottom+fs*0.3;
@@ -893,7 +894,8 @@ function memoCheck(){
 function renderMemo(){
   const ta=$('memo-text');setVal(ta,state.memo[memoMode]||'');ta.classList.toggle('chat',memoMode==='chat');
   $('mm-chat').setAttribute('aria-pressed',String(memoMode==='chat'));$('mm-notice').setAttribute('aria-pressed',String(memoMode==='notice'));
-  const r=memoCheck();$('memo-stat').textContent=r.stat;
+  ta.readOnly=!editable();
+  const r=memoCheck();$('memo-stat').textContent=editable()?r.stat:(cur?'入力するには合言葉が必要です。入力欄を押すと合言葉を聞かれます。':'先に「＋ 新しい王城戦」で記録を作ると入力できます。');
   const ul=$('memo-warn');ul.textContent='';
   for(const w of r.warn.slice(0,8)){const li=document.createElement('li');li.textContent=w;ul.append(li);}
   const cp=$('memo-copy');cp.textContent='';
@@ -904,7 +906,9 @@ function renderMemo(){
     cp.append(b);});
 }
 function setMemo(v){state.memo[memoMode]=v.slice(0,memoMode==='chat'?2000:400);commit({memo:{[memoMode]:state.memo[memoMode]}});renderMemo();}
-$('memo-text').addEventListener('input',e=>{if(editable())setMemo(e.target.value);});
+$('memo-text').addEventListener('input',e=>{if(editable()&&!e.isComposing)setMemo(e.target.value);});
+$('memo-text').addEventListener('compositionend',e=>{if(editable())setMemo(e.target.value);});
+$('memo-text').addEventListener('pointerdown',()=>{if(!editable())canEdit();});
 $('mm-chat').addEventListener('click',()=>{memoMode='chat';renderMemo();});
 $('mm-notice').addEventListener('click',()=>{memoMode='notice';renderMemo();});
 $('memo-han').addEventListener('click',()=>{if(editable())setMemo(han(state.memo[memoMode]||''));});
