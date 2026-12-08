@@ -2,7 +2,7 @@
 const BASE = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
 const TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
 const PASS = process.env.EDIT_PASSWORD || '';
-const FIELD = /^(r:r\d{1,2}|a:[a-zA-Z0-9]|f:[cnesw]|m:(n|castleName|enemyName|showBorder|side|zone))$/;
+const FIELD = /^(r:r\d{1,2}|a:[a-zA-Z0-9]|n:[a-zA-Z0-9]|f:[cnesw]|t:(chat|notice)|m:(n|castleName|enemyName|showBorder|side|zone))$/;
 const ID = /^[a-z0-9]{4,16}$/;
 
 function fail(status, message) { const e = new Error(message); e.status = status; return e; }
@@ -30,10 +30,10 @@ function pairs(set) {
   const out = [];
   if (!set || typeof set !== 'object') return out;
   const keys = Object.keys(set);
-  if (keys.length > 150) throw fail(400, 'too many fields');
+  if (keys.length > 220) throw fail(400, 'too many fields');
   for (const k of keys) {
     const v = set[k];
-    if (!FIELD.test(k) || typeof v !== 'string' || v.length > 400) throw fail(400, 'bad field ' + k);
+    if (!FIELD.test(k) || typeof v !== 'string' || v.length > (k[0] === 't' ? 2000 : 400)) throw fail(400, 'bad field ' + k);
     out.push(k, v);
   }
   return out;
