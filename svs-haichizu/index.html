@@ -482,6 +482,8 @@ function drawCannon(ctx,x,y,R,ang,col){
   ctx.fillStyle=g;ctx.fillRect(-R*0.3,-R*0.23,R*1.25,R*0.46);ctx.fillStyle='#12142a';ctx.fillRect(R*0.84,-R*0.29,R*0.17,R*0.58);ctx.restore();
   ctx.fillStyle='#3a3f5c';ctx.beginPath();ctx.arc(x,by,R*0.35,0,Math.PI*2);ctx.fill();ctx.strokeStyle='rgba(220,230,255,.65)';ctx.lineWidth=1.5;ctx.stroke();
 }
+const IMG={};
+for(const k of ['castle','cn','cs','ce']){const im=new Image();im.onload=()=>{IMG[k]=im;render();};im.src='img/'+k+'.png';}
 function fortCenters(){const n=state.n,c0=(n-K)/2;
   return{n:[c0+K-0.5,c0+0.5],w:[c0+0.5,c0+0.5],e:[c0+K-0.5,c0+K-0.5],c:[n/2,n/2],s:[c0+0.5,c0+K-0.5]};}
 function draw(ctx,g){
@@ -519,16 +521,34 @@ function draw(ctx,g){
   poly(c0,c0,K,K);ctx.fillStyle='rgba(12,22,66,.94)';ctx.fill();ctx.strokeStyle='rgba(160,200,255,.65)';ctx.lineWidth=2;ctx.stroke();
   const fc=fortCenters();let allText=state.castleName+state.enemyName+'北東南西砲台';
   const isoV=view==='iso',pc=P(n/2,n/2);
+  ctx.imageSmoothingQuality='high';
+  const ring=(x,y,rx,col)=>{ctx.fillStyle='rgba(0,0,0,.4)';ctx.beginPath();ctx.ellipse(x,y,rx,rx*0.45,0,0,Math.PI*2);ctx.fill();
+    if(col){ctx.strokeStyle=col;ctx.lineWidth=Math.max(3,rx*0.13);ctx.stroke();}};
+  const sprite=(img,x,bottom,h,flip)=>{const w=h*img.width/img.height;ctx.save();ctx.translate(x,0);if(flip)ctx.scale(-1,1);ctx.drawImage(img,-w/2,bottom-h,w,h);ctx.restore();return w;};
   for(const k of ['n','w','e','c','s']){
-    const p=P(fc[k][0],fc[k][1]),holder=state.al[state.forts[k]],hname=holder&&(holder.name||'?');
-    if(k==='c'){const R=isoV?u*1.7:u*2.2,cyc=p[1]+(isoV?u*0.19:0),ly=cyc+R*0.16;
-      drawCastle(ctx,p[0],cyc,R,holder&&holder.color);
-      txt(ctx,state.castleName,p[0],ly,fs*0.9,'#ffffff','#0a1030');
-      if(holder)txt(ctx,hname,p[0],ly+fs*0.9,fs*0.85,holder.color,'#ffffff');
-    }else{const R=isoV?u*0.58:u*0.7,up=k==='n',ly=up?p[1]-R*1.25:p[1]+R*0.9;
-      drawCannon(ctx,p[0],p[1],R,Math.atan2(p[1]-pc[1],p[0]-pc[0]),holder&&holder.color);
-      txt(ctx,FORTS[k],p[0],ly,fs*0.56,'#ffffff','#0a1030');
-      if(holder)txt(ctx,hname,p[0],up?ly-fs*0.68:ly+fs*0.68,fs*0.68,holder.color,'#ffffff');
+    const p=P(fc[k][0],fc[k][1]),holder=state.al[state.forts[k]],hname=holder&&(holder.name||'?'),col=holder&&holder.color;
+    if(k==='c'){
+      if(IMG.castle){const h=isoV?u*2.9:u*3.5,bottom=p[1]+(isoV?u*1.15:h*0.5),w=h*IMG.castle.width/IMG.castle.height,ly=bottom-h*0.1;
+        ring(p[0],bottom-w*0.2,w*0.56,col);sprite(IMG.castle,p[0],bottom,h,false);
+        txt(ctx,state.castleName,p[0],ly,fs*0.9,'#ffffff','#0a1030');
+        if(holder)txt(ctx,hname,p[0],ly+fs*0.9,fs*0.85,col,'#ffffff');
+      }else{const R=isoV?u*1.7:u*2.2,cyc=p[1]+(isoV?u*0.19:0),ly=cyc+R*0.16;
+        drawCastle(ctx,p[0],cyc,R,col);
+        txt(ctx,state.castleName,p[0],ly,fs*0.9,'#ffffff','#0a1030');
+        if(holder)txt(ctx,hname,p[0],ly+fs*0.9,fs*0.85,col,'#ffffff');}
+    }else{
+      /* each cannon points away from the castle */
+      const pick=isoV?{n:['cn',false],s:['cs',false],e:['ce',false],w:['ce',true]}:{n:['ce',false],w:['ce',true],e:['cs',false],s:['cs',true]};
+      const img=IMG[pick[k][0]],up=k==='n';
+      if(img){const h=isoV?u*1.45:u*1.5,dx=isoV?(k==='e'?u*0.25:k==='w'?-u*0.25:0):0,dy=isoV?(k==='n'?-u*0.3:k==='s'?u*0.3:0):0;
+        const x=p[0]+dx,bottom=p[1]+dy+h*0.42,w=h*img.width/img.height,ly=up?bottom-h-fs*0.25:bottom+fs*0.3;
+        ring(x,bottom-h*0.2,w*0.5,col);sprite(img,x,bottom,h,pick[k][1]);
+        txt(ctx,FORTS[k],x,ly,fs*0.56,'#ffffff','#0a1030');
+        if(holder)txt(ctx,hname,x,up?ly-fs*0.68:ly+fs*0.68,fs*0.68,col,'#ffffff');
+      }else{const R=isoV?u*0.58:u*0.7,ly=up?p[1]-R*1.25:p[1]+R*0.9;
+        drawCannon(ctx,p[0],p[1],R,Math.atan2(p[1]-pc[1],p[0]-pc[0]),col);
+        txt(ctx,FORTS[k],p[0],ly,fs*0.56,'#ffffff','#0a1030');
+        if(holder)txt(ctx,hname,p[0],up?ly-fs*0.68:ly+fs*0.68,fs*0.68,col,'#ffffff');}
     }
   }
   /* alliance labels */
