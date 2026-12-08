@@ -130,10 +130,11 @@ button:disabled,input:disabled,select:disabled{opacity:.45;cursor:not-allowed}
   <div class="card" id="editor">
     <h2>えらんだ同盟の設定</h2>
     <div class="row">
-      <label class="field" for="al-name">同盟名<input id="al-name" data-edit maxlength="10" autocomplete="off"></label>
+      <label class="field" for="al-name">同盟名<input id="al-name" data-edit maxlength="10" autocomplete="off" placeholder="未定なら空欄"></label>
       <label class="field" for="al-note">メモ（王城・砲台など）<input id="al-note" data-edit maxlength="14" autocomplete="off"></label>
     </div>
     <div id="al-colors" role="group" aria-label="色"></div>
+    <label class="check" for="al-nn"><input type="checkbox" id="al-nn" data-edit> この区画には番号を付けない（フリーゾーンなど）</label>
     <div class="row">
       <button type="button" class="btn" id="al-reset" data-edit>ラベル位置を自動に戻す</button>
       <button type="button" class="btn danger" id="al-del" data-edit>この同盟を削除</button>
@@ -141,7 +142,7 @@ button:disabled,input:disabled,select:disabled{opacity:.45;cursor:not-allowed}
   </div>
 
   <div class="card">
-    <h2>付箋（番号つきの注釈）</h2>
+    <h2>付箋（A・B・C…の注釈）</h2>
     <div id="notes"></div>
     <div class="row"><button type="button" class="btn" id="note-add" aria-pressed="false">＋ 付箋を置く</button></div>
   </div>
@@ -171,7 +172,7 @@ button:disabled,input:disabled,select:disabled{opacity:.45;cursor:not-allowed}
       <label class="field" for="tpl-name">今の文面をテンプレとして保存<input id="tpl-name" maxlength="30" autocomplete="off" placeholder="テンプレ名" data-edit></label>
       <button type="button" class="btn" id="tpl-save" data-edit>テンプレ保存</button>
     </div>
-    <p class="note">下書きは入力するたびに自動で保存され、王城戦ごとに残ります。テンプレの中に {日付} {名前} {配置} {URL} と書いておくと、読み込むときにその王城戦の内容に置き換わります。</p>
+    <p class="note">下書きは入力するたびに自動で保存され、王城戦ごとに残ります。テンプレの中に {日付} {名前} {配置} {番号} {URL} と書いておくと、読み込むときにその王城戦の内容に置き換わります。</p>
   </div>
   </div>
   <div class="tabp" id="tp-set" hidden>
@@ -269,7 +270,7 @@ function defaultState(){
   const n=22,c0=(n-K)/2,names=['MOF','KMT','KNG','RAN','jpn','SLI','Wof','フリーゾーン'];
   const cols=['#29a3f2','#f5d90a','#7a3fc4','#8fcf7a','#f23fc0','#f5a70a','#8a9bb8','#c2621a'];
   const s={v:1,n,castleName:'太陽城',enemyName:'敵国',showBorder:true,side:'L',zone:4,sample:true,al:{},forts:{c:'',n:'',e:'',s:'',w:''},notes:{},memo:{chat:'',notice:''},rows:{}};
-  names.forEach((nm,i)=>{s.al[IDS[i]]={name:nm,note:'',color:cols[i],order:i,lx:null,ly:null};});
+  names.forEach((nm,i)=>{s.al[IDS[i]]={name:nm,note:'',color:cols[i],order:i,nn:nm==='フリーゾーン',lx:null,ly:null};});
   for(let r=0;r<n;r++){let row='';for(let c=0;c<n;c++){let ch='.';
     if(c+r<n-1&&!inCastle(c,r,n)){
       if(r<c0) ch=c<7?((r<3||c<3)?'h':'b'):c<12?'c':c<17?'d':'e';
@@ -286,7 +287,7 @@ function normalize(d){
   if(d.al&&typeof d.al==='object') for(const id of Object.keys(d.al)){const v=d.al[id];
     if(id.length!==1||!IDS.includes(id)||!v||typeof v!=='object') continue;
     const ok=typeof v.lx==='number'&&typeof v.ly==='number'&&isFinite(v.lx)&&isFinite(v.ly);
-    o.al[id]={name:str(v.name,10,''),note:str(v.note,14,''),color:/^#[0-9a-fA-F]{6}$/.test(v.color)?v.color:'#8a9bb8',order:+v.order||0,lx:ok?clamp(v.lx,0,n):null,ly:ok?clamp(v.ly,0,n):null};}
+    o.al[id]={name:str(v.name,10,''),note:str(v.note,14,''),color:/^#[0-9a-fA-F]{6}$/.test(v.color)?v.color:'#8a9bb8',order:+v.order||0,nn:v.nn===true,lx:ok?clamp(v.lx,0,n):null,ly:ok?clamp(v.ly,0,n):null};}
   for(const k of Object.keys(FORTS)){const v=d.forts&&d.forts[k];o.forts[k]=(typeof v==='string'&&o.al[v])?v:'';}
   o.notes={};
   if(d.notes&&typeof d.notes==='object') for(const id of Object.keys(d.notes)){const v=d.notes[id];
@@ -305,6 +306,7 @@ const cell=(c,r)=>state.rows['r'+r][c];
 const setCell=(c,r,ch)=>{const k='r'+r,s=state.rows[k];state.rows[k]=s.slice(0,c)+ch+s.slice(c+1);};
 const paintable=(c,r)=>paintableN(c,r,state.n,state.showBorder,state.side);
 const sortedIds=()=>Object.keys(state.al).sort((a,b)=>state.al[a].order-state.al[b].order);
+const alNums=()=>{const m={};let i=0;for(const id of sortedIds())if(!state.al[id].nn)m[id]=++i;return m;};
 const sortedNotes=()=>Object.keys(state.notes).sort((a,b)=>state.notes[a].o-state.notes[b].o);
 function saveLocal(){}
 
@@ -567,12 +569,15 @@ function draw(ctx,g){
     }
   }
   /* alliance labels */
-  lastLabels=[];
+  lastLabels=[];const nums=alNums();
   for(const id of sortedIds()){const a=state.al[id];allText+=a.name+a.note;
     let gx,gy;if(a.lx!=null){gx=a.lx;gy=a.ly;}else if(sums[id]){gx=sums[id][0]/sums[id][2];gy=sums[id][1]/sums[id][2];}else continue;
     if(a.lx!=null&&!sums[id])continue;
-    const p=P(gx,gy);lastLabels.push({id,x:p[0],y:p[1]});
-    txt(ctx,a.name||'?',p[0],p[1]-(a.note?fs*0.3:0),fs,'#ffffff','#0a1030');
+    const p=P(gx,gy),num=nums[id],ty=p[1]-(a.note?fs*0.3:0);lastLabels.push({id,x:p[0],y:p[1]});
+    if(a.name||!num)txt(ctx,a.name||'?',p[0],ty,fs,'#ffffff','#0a1030');
+    if(num){const r=fs*(a.name?0.5:0.72),by=a.name?ty-fs*1.08:ty;
+      ctx.beginPath();ctx.arc(p[0],by,r,0,Math.PI*2);ctx.fillStyle='#ffffff';ctx.fill();ctx.strokeStyle='#0a1030';ctx.lineWidth=3;ctx.stroke();
+      ctx.fillStyle='#0a1030';ctx.font='800 '+(r*1.25)+'px '+FONT;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(String(num),p[0],by+1);}
     if(a.note)txt(ctx,a.note,p[0],p[1]+fs*0.62,fs*0.62,'#ffe27a','#0a1030');
   }
   if(state.showBorder&&state.enemyName){const ek=state.side==='R'?0.24:0.76,p=P(n*ek,n*ek);txt(ctx,state.enemyName,p[0],p[1],fs*1.5,'#12142a','#ffffff');}
@@ -587,7 +592,7 @@ function draw(ctx,g){
     ctx.fillStyle='#2a2200';ctx.textAlign='center';ctx.textBaseline='middle';
     lines.forEach((l,j)=>ctx.fillText(l,p[0],y0+nfs*0.25+nfs*1.25*(j+0.5)));
     ctx.beginPath();ctx.arc(x0,y0,nfs*0.8,0,Math.PI*2);ctx.fillStyle='#e11d48';ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke();
-    ctx.fillStyle='#fff';ctx.font='800 '+(nfs*0.95)+'px '+FONT;ctx.fillText(String(i+1),x0,y0+1);
+    ctx.fillStyle='#fff';ctx.font='800 '+(nfs*0.95)+'px '+FONT;ctx.fillText(String.fromCharCode(65+i),x0,y0+1);
     lastLabels.push({note:true,id,x:p[0],y:p[1]});
   });
   return allText;
@@ -603,11 +608,11 @@ function render(){
 
 /* ---------- panel ---------- */
 function renderChips(){
-  const box=$('chips');box.textContent='';
+  const box=$('chips'),nums=alNums();box.textContent='';
   for(const id of sortedIds()){const a=state.al[id],b=document.createElement('button');
     b.type='button';b.className='chip';b.setAttribute('aria-pressed',String(tool==='paint'&&sel===id));
     const d=document.createElement('span');d.className='dot';d.style.background=a.color;
-    const t=document.createElement('span');t.textContent=a.name||'（名前なし）';
+    const t=document.createElement('span');t.textContent=(nums[id]?nums[id]+' ':'')+(a.name||(nums[id]?'':'（名前なし）'));
     b.append(d,t);b.addEventListener('click',()=>{sel=id;if(editable())tool='paint';else{tool='view';canEdit();}renderUI();});box.append(b);}
 }
 function addNote(q){
@@ -628,7 +633,7 @@ function renderNotes(){
   if(sig===noteSig&&box.contains(document.activeElement))return;
   noteSig=sig;box.textContent='';
   ids.forEach((id,i)=>{const row=document.createElement('div');row.className='nrow';
-    const num=document.createElement('span');num.className='nnum';num.textContent=String(i+1);
+    const num=document.createElement('span');num.className='nnum';num.textContent=String.fromCharCode(65+i);
     const inp=document.createElement('input');inp.value=state.notes[id].t;inp.maxLength=40;inp.id='note-'+id;inp.placeholder='注釈を書く';inp.autocomplete='off';inp.setAttribute('aria-label','付箋'+(i+1)+'の文');
     inp.addEventListener('input',()=>{const nt=state.notes[id];if(!nt||!editable())return;nt.t=inp.value.slice(0,40);render();commit({notes:{[id]:{t:nt.t}}});});
     const mk=(txt,label,fn)=>{const b=document.createElement('button');b.type='button';b.className='btn';b.textContent=txt;b.setAttribute('aria-label','付箋'+(i+1)+'を'+label);b.addEventListener('click',()=>{if(editable())fn();});return b;};
@@ -647,7 +652,7 @@ function renderUI(){
   $('v-iso').setAttribute('aria-pressed',String(view==='iso'));
   $('v-flat').setAttribute('aria-pressed',String(view==='flat'));
   const a=state.al[sel];$('editor').hidden=!a;
-  if(a){setVal($('al-name'),a.name);setVal($('al-note'),a.note);
+  if(a){setVal($('al-name'),a.name);setVal($('al-note'),a.note);$('al-nn').checked=!!a.nn;
     const box=$('al-colors');box.textContent='';
     for(const col of PALETTE){const b=document.createElement('button');b.type='button';b.className='sw';b.style.background=col;
       b.setAttribute('aria-label','色 '+col);b.setAttribute('aria-pressed',String(a.color.toLowerCase()===col));
@@ -739,7 +744,7 @@ $('add').addEventListener('click',()=>{
   const id=[...IDS].find(ch=>!state.al[ch]);if(!id)return;
   const ids=sortedIds(),order=ids.length?state.al[ids[ids.length-1]].order+1:0;
   const used=ids.map(i=>state.al[i].color.toLowerCase()),color=PALETTE.find(c=>!used.includes(c))||PALETTE[order%PALETTE.length];
-  const a={name:'新同盟',note:'',color,order,lx:null,ly:null};
+  const a={name:'',note:'',color,order,nn:false,lx:null,ly:null};
   state.al[id]=a;sel=id;tool='paint';commit({al:{[id]:clone(a)}});renderAll();
   const el=$('al-name');el.value=a.name;el.focus();el.select();
 });
@@ -749,6 +754,7 @@ $('al-name').addEventListener('input',e=>{const a=state.al[sel];if(!a)return;con
 $('al-note').addEventListener('input',e=>{const a=state.al[sel];if(!a)return;const id=sel;a.note=e.target.value.slice(0,14);typed(()=>({al:{[id]:{note:state.al[id]?state.al[id].note:''}}}));});
 $('castle-name').addEventListener('input',e=>{state.castleName=e.target.value.slice(0,12);typed(()=>({castleName:state.castleName}));});
 $('enemy-name').addEventListener('input',e=>{state.enemyName=e.target.value.slice(0,12);typed(()=>({enemyName:state.enemyName}));});
+$('al-nn').addEventListener('change',e=>{const a=state.al[sel];if(!a||!editable())return;a.nn=e.target.checked;commit({al:{[sel]:{nn:a.nn}}});renderAll();});
 $('al-reset').addEventListener('click',()=>{const a=state.al[sel];if(!a)return;a.lx=a.ly=null;commit({al:{[sel]:{lx:null,ly:null}}});render();});
 function twoStep(btn,label,run){let armed=false,t=null;
   btn.addEventListener('click',()=>{if(!armed){armed=true;btn.textContent='もう一度押すと実行';t=setTimeout(()=>{armed=false;btn.textContent=label;},3000);return;}
@@ -840,9 +846,13 @@ function noticeParts(mode){
   const fn={c:state.castleName,n:'北砲台',e:'東砲台',s:'南砲台',w:'西砲台'};
   for(const k of ['c','n','e','s','w']){const a=state.al[state.forts[k]];if(a&&a.name)body.push((chat?(k==='c'?'🔴':'🔸'):'◎')+han(fn[k])+' '+han(a.name));}
   const used=new Set(Object.values(state.rows).join(''));
-  for(const id of sortedIds()){const a=state.al[id];if(!used.has(id)||!a.name)continue;body.push((chat?'🔹':'■')+han(a.name)+(a.note?' '+han(a.note):''));}
-  sortedNotes().forEach((id,i)=>{const t=state.notes[id].t;if(t)body.push((i+1)+' '+han(t));});
-  return{date,title:han((b&&b.title)||'王城戦'),body,url:cur?location.href.replace(/^https?:\/\//,''):''};
+  const nums=alNums(),open=[],slots=[];
+  for(const id of sortedIds()){const a=state.al[id],num=nums[id];if(!used.has(id)||(!a.name&&!num))continue;
+    const line=(chat?'🔹':'■')+(num?num+' ':'')+(a.name?han(a.name):'未定')+(a.note?' '+han(a.note):'');body.push(line);
+    if(num){if(a.name)slots.push(line);else open.push(num);}}
+  if(open.length)slots.unshift((chat?'🔸':'◎')+'空き '+open.join(' '));
+  sortedNotes().forEach((id,i)=>{const t=state.notes[id].t;if(t)body.push(String.fromCharCode(65+i)+' '+han(t));});
+  return{date,title:han((b&&b.title)||'王城戦'),body,slots,url:cur?location.href.replace(/^https?:\/\//,''):''};
 }
 function noticeLines(mode){
   const chat=mode!=='notice',p=noticeParts(mode),t=(p.date?p.date+' ':'')+p.title+' 配置',L=[chat?'👑'+t:'《'+t+'》',...p.body];
@@ -851,6 +861,7 @@ function noticeLines(mode){
 const TPL_BASE=[
   {id:'b0',name:'配置のお知らせ',mode:'chat',text:'👑{日付} {名前}\n📣配置を決めました\n{配置}\n💬配置図\n{URL}'},
   {id:'b1',name:'集合と準備',mode:'chat',text:'👑{日付} {名前}\n🕘集合 __:__\n🔺シールドを忘れずに\n🍖資源と兵の準備を\n💬配置図\n{URL}'},
+  {id:'b3',name:'場所の希望を番号で集める',mode:'chat',text:'👑{日付} {名前}\n📣希望の場所を番号で教えて\n{番号}\n💬番号は配置図で確認\n{URL}'},
   {id:'b2',name:'配置のお知らせ',mode:'notice',text:'《{日付} {名前}》\n■配置\n{配置}\n※配置図→{URL}'}];
 let tpls=[];
 const allTpls=()=>TPL_BASE.concat(tpls);
@@ -865,7 +876,7 @@ async function loadTpls(){
 }
 function fillTpl(text,mode){
   const p=noticeParts(mode);
-  return text.replace(/\{日付\} ?/g,p.date?p.date+' ':'').replace(/\{名前\}/g,p.title).replace(/\{配置\}/g,p.body.join('\n')||'（配置はまだありません）').replace(/\{URL\}/g,p.url);
+  return text.replace(/\{日付\} ?/g,p.date?p.date+' ':'').replace(/\{名前\}/g,p.title).replace(/\{配置\}/g,p.body.join('\n')||'（配置はまだありません）').replace(/\{番号\}/g,p.slots.join('\n')||'（番号つきの区画はまだありません）').replace(/\{URL\}/g,p.url);
 }
 let memoMode='chat';
 const EMO_OK=new Set([...'🐭🐮🐯🐺🐻🐼😺🐶🐵🐴🐳🙈🙉👯👮🙋🙌😵😶😷😊😎😏😚😛😜😝💚💛💜💝💞🔺🔻🔴🔵🔷🔸🔹🍀🎃🎯🔔📣💬🕘🕜🚇🚈🚉🚐🅰🅱🉐🌀🌱🌴🌲🌳🍃🍄🍅🍆🍈🍉🍐🍑🍒🍓🍔🍖🍗🍘🍙🍠🍡🍢👑💎✅🔳▢💡☝⭕❌🔰🔘⚫⚪◾◻']);
