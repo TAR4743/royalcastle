@@ -455,20 +455,23 @@ function cone(ctx,x,y,rx,h,col){
   ctx.strokeStyle='rgba(20,24,60,.55)';ctx.lineWidth=1.5;ctx.stroke();
 }
 const ST_TOP='#cfd4ea',ST_A='#aab0d0',ST_B='#666c96';
+function tower(ctx,x,y,r,h,roof){cyl(ctx,x,y,r,h,ST_TOP,ST_A,ST_B);cone(ctx,x,y-h,r*1.4,r*2.4,roof);}
+function trim(ctx,x,y,rx){ctx.strokeStyle='#e9c46a';ctx.lineWidth=2.5;ctx.beginPath();ctx.ellipse(x,y,rx,rx*0.42,0,0,Math.PI*2);ctx.stroke();}
 function drawCastle(ctx,x,y,R,col){
-  const roof=col||'#3d6fe0';
-  ctx.fillStyle='rgba(0,0,0,.35)';ctx.beginPath();ctx.ellipse(x,y+R*0.1,R*1.12,R*0.5,0,0,Math.PI*2);ctx.fill();
-  cyl(ctx,x,y,R,R*0.26,ST_TOP,ST_A,ST_B);
-  for(const sx of [-1,1]){cyl(ctx,x+sx*R*0.7,y-R*0.42,R*0.16,R*0.46,ST_TOP,ST_A,ST_B);cone(ctx,x+sx*R*0.7,y-R*0.88,R*0.21,R*0.32,roof);}
-  cyl(ctx,x,y-R*0.26,R*0.68,R*0.26,ST_TOP,ST_A,ST_B);
-  cyl(ctx,x,y-R*0.52,R*0.4,R*0.4,ST_TOP,ST_A,ST_B);
-  const dy=y-R*0.92;ctx.fillStyle=roof;ctx.beginPath();ctx.arc(x,dy,R*0.42,Math.PI,0);ctx.ellipse(x,dy,R*0.42,R*0.17,0,0,Math.PI);ctx.closePath();ctx.fill();
+  const roof=col||'#3d6fe0',E=(a,k)=>[x+Math.cos(a)*R*k,y+Math.sin(a)*R*k*0.42-R*0.16];
+  ctx.fillStyle='rgba(0,0,0,.38)';ctx.beginPath();ctx.ellipse(x,y+R*0.08,R*1.1,R*0.5,0,0,Math.PI*2);ctx.fill();
+  cyl(ctx,x,y,R,R*0.16,ST_TOP,ST_A,ST_B);trim(ctx,x,y-R*0.16,R);
+  for(const a of [-2.5,-0.64]){const q=E(a,0.86);tower(ctx,q[0],q[1],R*0.085,R*0.26,roof);}
+  cyl(ctx,x,y-R*0.16,R*0.72,R*0.16,ST_TOP,ST_A,ST_B);trim(ctx,x,y-R*0.32,R*0.72);
+  cyl(ctx,x,y-R*0.32,R*0.46,R*0.24,ST_TOP,ST_A,ST_B);
+  ctx.fillStyle='#262a4d';for(const dx of [-0.22,0,0.22]){const wx=x+dx*R,wy=y-R*(dx?0.3:0.26);ctx.beginPath();ctx.moveTo(wx-R*0.035,wy);ctx.lineTo(wx-R*0.035,wy-R*0.09);ctx.arc(wx,wy-R*0.09,R*0.035,Math.PI,0);ctx.lineTo(wx+R*0.035,wy);ctx.closePath();ctx.fill();}
+  const dy=y-R*0.56;ctx.fillStyle=roof;ctx.beginPath();ctx.ellipse(x,dy,R*0.46,R*0.36,0,Math.PI,0);ctx.ellipse(x,dy,R*0.46,R*0.19,0,0,Math.PI);ctx.closePath();ctx.fill();
   ctx.strokeStyle='rgba(20,24,60,.55)';ctx.lineWidth=1.5;ctx.stroke();
-  ctx.fillStyle='rgba(255,255,255,.35)';ctx.beginPath();ctx.ellipse(x-R*0.15,dy-R*0.2,R*0.1,R*0.16,-0.5,0,Math.PI*2);ctx.fill();
-  ctx.strokeStyle='#f4f6ff';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x,dy-R*0.4);ctx.lineTo(x,dy-R*0.72);ctx.stroke();
-  ctx.fillStyle=col||'#ffd34d';ctx.beginPath();ctx.moveTo(x,dy-R*0.72);ctx.lineTo(x+R*0.26,dy-R*0.63);ctx.lineTo(x,dy-R*0.54);ctx.closePath();ctx.fill();
-  for(const sx of [-1,1]){cyl(ctx,x+sx*R*0.8,y+R*0.14,R*0.16,R*0.44,ST_TOP,ST_A,ST_B);cone(ctx,x+sx*R*0.8,y-R*0.3,R*0.21,R*0.32,roof);}
-  ctx.fillStyle='#262a4d';ctx.beginPath();ctx.moveTo(x-R*0.1,y+R*0.41);ctx.lineTo(x-R*0.1,y+R*0.26);ctx.arc(x,y+R*0.26,R*0.1,Math.PI,0);ctx.lineTo(x+R*0.1,y+R*0.41);ctx.closePath();ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,.32)';ctx.beginPath();ctx.ellipse(x-R*0.17,dy-R*0.16,R*0.1,R*0.14,-0.6,0,Math.PI*2);ctx.fill();
+  cone(ctx,x,dy-R*0.33,R*0.06,R*0.22,'#ffd34d');
+  ctx.fillStyle=col||'#ffffff';ctx.beginPath();ctx.moveTo(x,dy-R*0.55);ctx.lineTo(x+R*0.2,dy-R*0.49);ctx.lineTo(x,dy-R*0.43);ctx.closePath();ctx.fill();
+  for(const a of [Math.PI,0,2.3,0.84]){const q=E(a,0.86);tower(ctx,q[0],q[1],R*0.085,R*0.26,roof);}
+  ctx.fillStyle='#262a4d';ctx.beginPath();ctx.moveTo(x-R*0.09,y+R*0.41);ctx.lineTo(x-R*0.09,y+R*0.33);ctx.arc(x,y+R*0.33,R*0.09,Math.PI,0);ctx.lineTo(x+R*0.09,y+R*0.41);ctx.closePath();ctx.fill();
 }
 function drawCannon(ctx,x,y,R,ang,col){
   ctx.fillStyle='rgba(0,0,0,.35)';ctx.beginPath();ctx.ellipse(x,y+R*0.12,R*1.02,R*0.46,0,0,Math.PI*2);ctx.fill();
@@ -518,8 +521,8 @@ function draw(ctx,g){
   const isoV=view==='iso',pc=P(n/2,n/2);
   for(const k of ['n','w','e','c','s']){
     const p=P(fc[k][0],fc[k][1]),holder=state.al[state.forts[k]],hname=holder&&(holder.name||'?');
-    if(k==='c'){const R=isoV?u*0.9:u*1.7,ly=p[1]+R*0.62;
-      drawCastle(ctx,p[0],p[1],R,holder&&holder.color);
+    if(k==='c'){const R=isoV?u*1.7:u*2.2,cyc=p[1]+(isoV?u*0.19:0),ly=cyc+R*0.16;
+      drawCastle(ctx,p[0],cyc,R,holder&&holder.color);
       txt(ctx,state.castleName,p[0],ly,fs*0.9,'#ffffff','#0a1030');
       if(holder)txt(ctx,hname,p[0],ly+fs*0.9,fs*0.85,holder.color,'#ffffff');
     }else{const R=isoV?u*0.58:u*0.7,up=k==='n',ly=up?p[1]-R*1.25:p[1]+R*0.9;
