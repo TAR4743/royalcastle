@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SvS配置図メーカー</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800&display=swap">
+<style>
+/* layout: map stage on the left, control panel on the right; stacks on phones. One dark game world, single theme. */
+:root{--bg:#090e22;--panel:#131c3d;--line:#2c3a70;--ink:#eef2ff;--mute:#9ba8d6;--accent:#ffd34d;--danger:#ff6b81;
+--font:"M PLUS Rounded 1c","Hiragino Maru Gothic ProN","Yu Gothic",sans-serif;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-weight:500;font-size:15px;line-height:1.6}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btn{background:#1d2956;border:1px solid var(--line);border-radius:10px;padding:7px 12px;font-weight:800;font-size:13px}
+.btn:hover{background:#263470}
+.btn[aria-pressed="true"]{border-color:var(--accent);color:var(--accent);background:#2a2f4a}
+h2{font-size:13px;font-weight:800;color:var(--mute);margin:0;letter-spacing:.06em}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.top h1{font-size:19px;font-weight:800;margin:0;text-wrap:balance}
+.pill{font-size:12px;font-weight:800;padding:3px 10px;border-radius:99px;border:1px solid var(--line);color:var(--mute)}
+.pill.ok{color:#7be3a4;border-color:#2f7a55}
+.pill.warn{color:var(--accent);border-color:#806a22}
+#sample{color:var(--accent);border-color:#806a22}
+.pick{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mute)}
+.pick select{background:#0c1330;border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:14px;color:var(--ink);max-width:60vw}
+a.btn{text-decoration:none;color:inherit}
+button:disabled,input:disabled,select:disabled{opacity:.45;cursor:not-allowed}
+</style>
+<header class="top">
+  <h1>SvS配置図メーカー</h1>
+  <label class="pick" for="battle">王城戦<select id="battle"></select></label>
+  <button type="button" class="btn" id="new">＋ 新しい王城戦</button>
+  <button type="button" class="btn" id="lock">編集する（合言葉）</button>
+  <span class="pill" id="sync">読み込み中…</span>
+  <span class="pill" id="sample" hidden>サンプル表示（まだ保存されていません）</span>
+</header>
+
+<style>
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:16px;padding:16px;max-width:1500px;margin:0 auto}
+@media (max-width:880px){.wrap{grid-template-columns:minmax(0,1fr)}}
+.stage{display:flex;flex-direction:column;gap:10px;min-width:0}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;background:#141d42;padding:7px 12px;font-weight:800;font-size:13px}
+.seg button[aria-pressed="true"]{background:var(--accent);color:#1b1500}
+.bar .sp{flex:1}
+#cv{display:block;width:100%;height:auto;border-radius:14px;border:1px solid var(--line);touch-action:none;cursor:crosshair;background:#070b1d}
+#hint{margin:0;color:var(--mute);font-size:13px}
+</style>
+<main class="wrap">
+<section class="stage" aria-label="配置図">
+  <div class="bar">
+    <div class="seg" role="group" aria-label="表示の切り替え">
+      <button type="button" id="v-iso" aria-pressed="true">ゲーム風</button>
+      <button type="button" id="v-flat" aria-pressed="false">方眼</button>
+    </div>
+    <button type="button" class="btn" id="undo" data-edit>元に戻す</button>
+    <span class="sp"></span>
+    <button type="button" class="btn" id="png">画像にする</button>
+  </div>
+  <canvas id="cv" width="1650" height="1650"></canvas>
+  <p id="hint"></p>
+</section>
+
+<style>
+.side{display:flex;flex-direction:column;gap:14px;min-width:0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
+#chips{display:flex;flex-wrap:wrap;gap:7px}
+.chip{display:flex;align-items:center;gap:7px;background:#1a2450;border:2px solid transparent;border-radius:99px;padding:4px 12px 4px 6px;font-weight:800;font-size:14px;max-width:100%}
+.chip .dot{width:18px;height:18px;border-radius:50%;border:2px solid rgba(255,255,255,.75);flex:none}
+.chip span:last-child{overflow-wrap:anywhere;text-align:left}
+.chip[aria-pressed="true"]{border-color:var(--accent);background:#2a2f4a}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.field{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mute);flex:1;min-width:120px}
+.field input,.field select{background:#0c1330;border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:14px;color:var(--ink);width:100%}
+#al-colors{display:flex;flex-wrap:wrap;gap:6px}
+.sw{width:28px;height:28px;border-radius:8px;border:2px solid rgba(255,255,255,.25);padding:0}
+.sw[aria-pressed="true"]{border-color:#fff;box-shadow:0 0 0 2px var(--accent)}
+.check{display:flex;align-items:center;gap:8px;font-size:14px}
+.danger{color:var(--danger);border-color:#70304a}
+</style>
+<aside class="side">
+  <div class="card" id="rec" hidden>
+    <h2>この王城戦の記録</h2>
+    <div class="row">
+      <label class="field" for="b-title">名前<input id="b-title" data-edit maxlength="30" autocomplete="off"></label>
+      <label class="field" for="b-date">日付<input id="b-date" data-edit type="date"></label>
+    </div>
+    <div class="row">
+      <button type="button" class="btn" id="b-save" data-edit>名前と日付を保存</button>
+      <button type="button" class="btn danger" id="b-del" data-edit>この記録を削除</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>塗る同盟をえらぶ</h2>
+    <div id="chips"></div>
+    <div class="row">
+      <button type="button" class="btn" id="add" data-edit>＋ 同盟を追加</button>
+      <button type="button" class="btn" id="erase" aria-pressed="false">消しゴム</button>
+      <button type="button" class="btn" id="move" aria-pressed="false">ラベルを動かす</button>
+    </div>
+  </div>
+
+  <div class="card" id="editor">
+    <h2>えらんだ同盟の設定</h2>
+    <div class="row">
+      <label class="field" for="al-name">同盟名<input id="al-name" data-edit maxlength="10" autocomplete="off"></label>
+      <label class="field" for="al-note">メモ（王城・砲台など）<input id="al-note" data-edit maxlength="14" autocomplete="off"></label>
+    </div>
+    <div id="al-colors" role="group" aria-label="色"></div>
+    <div class="row">
+      <button type="button" class="btn" id="al-reset" data-edit>ラベル位置を自動に戻す</button>
+      <button type="button" class="btn danger" id="al-del" data-edit>この同盟を削除</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>マップ設定</h2>
+    <div class="row">
+      <label class="field" for="castle-name">中央の城の名前<input id="castle-name" data-edit maxlength="12" autocomplete="off"></label>
+      <label class="field" for="enemy-name">敵国の名前<input id="enemy-name" data-edit maxlength="12" autocomplete="off" placeholder="#2670 など"></label>
+    </div>
+    <div class="row">
+      <label class="field" for="size">マス数
+        <select id="size" data-edit><option value="18">18×18</option><option value="20">20×20</option><option value="22">22×22</option><option value="24">24×24</option><option value="26">26×26</option></select>
+      </label>
+    </div>
+    <label class="check" for="border"><input type="checkbox" id="border" data-edit> 国境線を入れて敵国側を赤くする</label>
+    <div class="row"><button type="button" class="btn danger" id="clear" data-edit>塗りを全部消す</button></div>
+  </div>
+</aside>
+</main>
+
+<style>
+#modal{position:fixed;inset:0;background:rgba(3,5,16,.8);display:flex;align-items:center;justify-content:center;padding:16px;z-index:10}
+#modal[hidden]{display:none}
+.dlg{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;max-width:680px;width:100%;max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:10px}
+.dlg h3{margin:0;font-size:16px;font-weight:800}
+.dlg p{margin:0;font-size:13px;color:var(--mute)}
+.dlg img{max-width:100%;border-radius:10px;border:1px solid var(--line)}
+.dlg textarea{width:100%;min-height:90px;background:#0c1330;border:1px solid var(--line);border-radius:8px;padding:8px;font-size:12px;font-family:ui-monospace,monospace;word-break:break-all}
+#m-msg{color:var(--accent)}
+</style>
+<div id="modal" hidden>
+  <form class="dlg" id="m-form" role="dialog" aria-modal="true" aria-labelledby="m-title">
+    <h3 id="m-title"></h3>
+    <div id="m-img" hidden>
+      <img id="m-pic" alt="配置図の画像">
+      <p>保存ボタンが効かないときは、画像を長押し（PCは右クリック）で保存できます。</p>
+    </div>
+    <div id="m-pass" hidden>
+      <p>塗ったり設定を変えたりするには、同盟で共有している合言葉を入れてください。見るだけなら不要です。</p>
+      <label class="field" for="m-pw">合言葉<input id="m-pw" type="password" autocomplete="off"></label>
+    </div>
+    <div id="m-new" hidden>
+      <div class="row">
+        <label class="field" for="n-title">名前<input id="n-title" maxlength="30" autocomplete="off"></label>
+        <label class="field" for="n-date">日付<input id="n-date" type="date"></label>
+      </div>
+      <label class="check" for="n-copy"><input type="checkbox" id="n-copy" checked> いま画面に出ている配置をコピーして始める</label>
+    </div>
+    <p id="m-msg" role="status"></p>
+    <div class="row">
+      <a class="btn" id="m-save" hidden download="svs-haichizu.png">端末に保存</a>
+      <button type="submit" class="btn" id="m-ok" hidden>OK</button>
+      <span style="flex:1"></span>
+      <button type="button" class="btn" id="m-close">閉じる</button>
+    </div>
+  </form>
+</div>
+
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+const K=6, W=1100, SIZES=[18,20,22,24,26];
+const IDS='abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+const PALETTE=['#29a3f2','#f5a70a','#7a3fc4','#8fcf7a','#f23fc0','#f5d90a','#c2621a','#8a9bb8','#18c8b0','#ef4444','#3b5bdb','#ffffff'];
+const FONT='"M PLUS Rounded 1c","Hiragino Maru Gothic ProN","Yu Gothic",sans-serif';
+const FORTS={c:null,n:'北砲台',e:'東砲台',s:'南砲台',w:'西砲台'};
+const LS='wos-map-v1';
+const clone=o=>JSON.parse(JSON.stringify(o));
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+
+/* ---------- state ---------- */
+const inCastle=(c,r,n)=>{const c0=(n-K)/2;return c>=c0&&c<c0+K&&r>=c0&&r<c0+K;};
+const paintableN=(c,r,n,border)=>c>=0&&r>=0&&c<n&&r<n&&!inCastle(c,r,n)&&!(border&&c+r===n-1);
+function defaultState(){
+  const n=22,c0=(n-K)/2,names=['MOF','KMT','KNG','RAN','jpn','SLI','Wof','フリーゾーン'];
+  const cols=['#29a3f2','#f5d90a','#7a3fc4','#8fcf7a','#f23fc0','#f5a70a','#8a9bb8','#c2621a'];
+  const s={v:1,n,castleName:'太陽城',enemyName:'敵国',showBorder:true,sample:true,al:{},forts:{c:'',n:'',e:'',s:'',w:''},rows:{}};
+  names.forEach((nm,i)=>{s.al[IDS[i]]={name:nm,note:'',color:cols[i],order:i,lx:null,ly:null};});
+  for(let r=0;r<n;r++){let row='';for(let c=0;c<n;c++){let ch='.';
+    if(c+r<n-1&&!inCastle(c,r,n)){
+      if(r<c0) ch=c<7?((r<3||c<3)?'h':'b'):c<12?'c':c<17?'d':'e';
+      else if(c<c0) ch=r<12?'a':r<16?'f':(c>=2?'g':'h');
+    }
+    row+=ch;}s.rows['r'+r]=row;}
+  return s;
+}
+const str=(v,max,def)=>typeof v==='string'?v.slice(0,max):def;
+function normalize(d){
+  if(!d||typeof d!=='object') return defaultState();
+  const n=SIZES.includes(d.n)?d.n:22;
+  const o={v:1,n,castleName:str(d.castleName,12,'太陽城'),enemyName:str(d.enemyName,12,'敵国'),showBorder:d.showBorder!==false,sample:d.sample===true,al:{},forts:{},rows:{}};
+  if(d.al&&typeof d.al==='object') for(const id of Object.keys(d.al)){const v=d.al[id];
+    if(id.length!==1||!IDS.includes(id)||!v||typeof v!=='object') continue;
+    const ok=typeof v.lx==='number'&&typeof v.ly==='number'&&isFinite(v.lx)&&isFinite(v.ly);
+    o.al[id]={name:str(v.name,10,''),note:str(v.note,14,''),color:/^#[0-9a-fA-F]{6}$/.test(v.color)?v.color:'#8a9bb8',order:+v.order||0,lx:ok?clamp(v.lx,0,n):null,ly:ok?clamp(v.ly,0,n):null};}
+  for(const k of Object.keys(FORTS)){const v=d.forts&&d.forts[k];o.forts[k]=(typeof v==='string'&&o.al[v])?v:'';}
+  for(let r=0;r<n;r++){const s=d.rows&&typeof d.rows['r'+r]==='string'?d.rows['r'+r]:'';let row='';
+    for(let c=0;c<n;c++){const ch=s[c];row+=(ch&&o.al[ch]&&paintableN(c,r,n,o.showBorder))?ch:'.';}
+    o.rows['r'+r]=row;}
+  return o;
+}
+let state=defaultState();
+let view='iso',tool='paint',sel=null,undoStack=[];
+try{if(localStorage.getItem(LS+'-view')==='flat')view='flat';}catch(e){}
+const cell=(c,r)=>state.rows['r'+r][c];
+const setCell=(c,r,ch)=>{const k='r'+r,s=state.rows[k];state.rows[k]=s.slice(0,c)+ch+s.slice(c+1);};
+const paintable=(c,r)=>paintableN(c,r,state.n,state.showBorder);
+const sortedIds=()=>Object.keys(state.al).sort((a,b)=>state.al[a].order-state.al[b].order);
+function saveLocal(){}
+
+/* ---------- shared store (Vercel API + Redis) ---------- */
+const API='/api/board';
+let boards=[],cur=null,ver=0,pass=null,online=true,loading=true;
+try{pass=localStorage.getItem(LS+'-pass')||null;}catch(e){}
+let queued=null,inflight=null,busy=false,needFull=false,fullInflight=false,failed=0,flushTimer=null,pendingSnap=null,stroke=null,lastChange=Date.now(),pollT=null;
+async function api(method,params,body){
+  let url=API;if(params)url+='?'+new URLSearchParams(params).toString();
+  const r=await fetch(url,{method,headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined,cache:'no-store'});
+  if(!r.ok){const e=new Error('http '+r.status);e.status=r.status;throw e;}
+  return r.json();
+}
+const editable=()=>!!(pass&&cur);
+function canEdit(){if(!pass){openPass();return false;}if(!cur){openNew();return false;}return true;}
+function forgetPass(){pass=null;try{localStorage.removeItem(LS+'-pass');}catch(e){}}
+function merge(t,p){for(const k in p){const v=p[k];
+  if(v&&typeof v==='object'&&!Array.isArray(v)){if(!t[k]||typeof t[k]!=='object')t[k]={};merge(t[k],v);}else t[k]=v;}return t;}
+function toFields(s){
+  const f={'m:n':String(s.n),'m:castleName':s.castleName,'m:enemyName':s.enemyName,'m:showBorder':s.showBorder?'1':'0'};
+  for(let r=0;r<s.n;r++)f['r:r'+r]=s.rows['r'+r];
+  for(const id in s.al)f['a:'+id]=JSON.stringify(s.al[id]);
+  for(const k in s.forts)f['f:'+k]=s.forts[k]||'';
+  return f;
+}
+function fromFields(f){
+  const d={n:+f['m:n'],castleName:f['m:castleName'],enemyName:f['m:enemyName'],showBorder:String(f['m:showBorder'])!=='0',al:{},forts:{},rows:{}};
+  for(const k in f){const v=f[k];
+    if(k.startsWith('r:'))d.rows[k.slice(2)]=String(v);
+    else if(k.startsWith('f:'))d.forts[k.slice(2)]=String(v);
+    else if(k.startsWith('a:')){try{d.al[k.slice(2)]=typeof v==='string'?JSON.parse(v):v;}catch(e){}}}
+  return d;
+}
+function patchFields(q){
+  const set={},del=[];
+  if(q.rows)for(const k in q.rows)if(k in state.rows)set['r:'+k]=state.rows[k];
+  if(q.al)for(const id in q.al){if(state.al[id])set['a:'+id]=JSON.stringify(state.al[id]);else del.push('a:'+id);}
+  if(q.forts)for(const k in q.forts)set['f:'+k]=state.forts[k]||'';
+  if('castleName' in q)set['m:castleName']=state.castleName;
+  if('enemyName' in q)set['m:enemyName']=state.enemyName;
+  return{set,del};
+}
+function commit(p,full){
+  if(!editable())return;
+  queued=merge(queued||{},p);if(full)needFull=true;lastChange=Date.now();
+  clearTimeout(flushTimer);flushTimer=setTimeout(flush,400);setStatus();
+}
+async function flush(){
+  if(busy||!editable())return;
+  if(!queued&&!needFull)return;
+  busy=true;const full=needFull,q=queued||{},id=cur;
+  inflight=q;queued=null;needFull=false;fullInflight=full;setStatus();
+  let again=true;
+  try{
+    let body;
+    if(full)body={action:'replace',id,set:toFields(state)};
+    else{const f=patchFields(q);body=(Object.keys(f.set).length||f.del.length)?{action:'patch',id,set:f.set,del:f.del}:null;}
+    let r=null;
+    if(body){body.password=pass;r=await api('POST',null,body);}
+    inflight=null;fullInflight=false;failed=0;online=true;
+    if(r&&id===cur)applyRemote(r);
+  }catch(e){
+    inflight=null;fullInflight=false;again=false;
+    if(e.status===401){forgetPass();queued=null;needFull=false;busy=false;await openBoard(id);openPass();
+      $('m-msg').textContent='合言葉が違うか、変更されたようです。もう一度入れてください。';return;}
+    if(e.status===404){queued=null;needFull=false;busy=false;cur=null;await loadList();if(boards[0])await openBoard(boards[0].id);else renderAll();return;}
+    if(failed++<3&&id===cur){queued=merge(q,queued||{});if(full)needFull=true;setTimeout(flush,1500+Math.random()*2000);}
+    else{online=false;}
+  }
+  busy=false;setStatus();
+  if(again&&(queued||needFull))flush();
+}
+function applyRemote(r){
+  if(stroke){pendingSnap=r;return;}
+  if(!r||!(r.ver>ver))return;
+  ver=r.ver;
+  if(fullInflight||needFull)return;
+  const d=fromFields(r.fields||{});
+  if(inflight)merge(d,clone(inflight));
+  if(queued)merge(d,clone(queued));
+  state=normalize(d);renderAll();
+}
+const onSnap=applyRemote;
+async function openBoard(id){
+  clearTimeout(flushTimer);queued=null;needFull=false;undoStack=[];
+  try{const r=await api('GET',{id,t:Date.now()});cur=id;ver=r.ver;state=normalize(fromFields(r.fields||{}));online=true;
+    try{history.replaceState(null,'','#b-'+id);}catch(e){}
+  }catch(e){if(e.status===404)cur=null;else online=false;}
+  renderAll();
+}
+async function loadList(){
+  try{const r=await api('GET',{list:1,t:Date.now()});
+    boards=(r.boards||[]).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||(b.createdAt||0)-(a.createdAt||0));online=true;}
+  catch(e){online=false;}
+  const s=$('battle');s.textContent='';
+  if(!boards.length){const o=document.createElement('option');o.value='';o.textContent='（まだありません）';s.append(o);}
+  for(const b of boards){const o=document.createElement('option');o.value=b.id;o.textContent=(b.date?b.date+'　':'')+(b.title||'王城戦');s.append(o);}
+}
+function syncRec(){
+  const b=boards.find(x=>x.id===cur);$('rec').hidden=!b;$('battle').value=cur||'';
+  if(b){setVal($('b-title'),b.title||'');setVal($('b-date'),b.date||'');}
+}
+async function poll(){
+  clearTimeout(pollT);
+  if(cur&&!document.hidden&&!busy&&!stroke){
+    const id=cur;
+    try{const p=await api('GET',{id,peek:1});online=true;
+      if(id===cur&&p.ver>ver){const r=await api('GET',{id,t:p.ver});if(id===cur&&r.ver>ver){applyRemote(r);lastChange=Date.now();}}
+    }catch(e){if(e.status===404&&id===cur){cur=null;await loadList();if(boards[0])await openBoard(boards[0].id);else{state=defaultState();renderAll();}}else if(e.status!==404)online=false;}
+    setStatus();
+  }
+  pollT=setTimeout(poll,Date.now()-lastChange<120000?4000:12000);
+}
+function setStatus(){
+  const el=$('sync');let t,cls='pill';
+  if(loading)t='読み込み中…';
+  else if(!online){t='サーバーに届きません';cls+=' warn';}
+  else if(!cur){t='未保存';cls+=' warn';}
+  else if(busy||queued||needFull)t='保存中…';
+  else if(pass){t='編集できます・自動で同期';cls+=' ok';}
+  else t='閲覧中';
+  el.textContent=t;el.className=cls;$('sample').hidden=!!cur||loading;
+  $('lock').textContent=pass?'編集を終える':'編集する（合言葉）';
+}
+async function connect(){
+  await loadList();loading=false;
+  const h=(location.hash.match(/^#b-([a-z0-9]{4,16})$/)||[])[1];
+  const first=boards.find(b=>b.id===h)||boards[0];
+  if(first)await openBoard(first.id);else renderAll();
+  poll();
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll();});
+}
+
+/* ---------- drawing ---------- */
+const cv=$('cv'),S=1.5;let lastLabels=[],fontKey='';
+function geom(){
+  const n=state.n;
+  if(view==='flat'){const m=26,s=(W-2*m)/n;
+    return{H:W,u:s,P:(c,r)=>[m+c*s,m+r*s],inv:(x,y)=>[(x-m)/s,(y-m)/s]};}
+  const m=20,tw=(W-2*m)/n,th=tw*0.58,H=Math.round(n*th+150),cy=H/2+20;
+  return{H,u:tw*0.8,P:(c,r)=>[m+(c+r)*tw/2,cy+(r-c)*th/2],
+    inv:(x,y)=>{const a=(x-m)/(tw/2),b=(y-cy)/(th/2);return[(a-b)/2,(a+b)/2];}};
+}
+function txt(ctx,s,x,y,size,fill,stroke){
+  ctx.font='800 '+size+'px '+FONT;ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';
+  ctx.lineWidth=Math.max(3,size*0.3);ctx.strokeStyle=stroke;ctx.strokeText(s,x,y);ctx.fillStyle=fill;ctx.fillText(s,x,y);
+}
+function dome(ctx,x,y,R,ring){
+  const iso=view==='iso';
+  if(ring){ctx.save();ctx.beginPath();ctx.ellipse(x,y+(iso?R*0.2:0),R*1.25,R*(iso?0.75:1.25),0,0,Math.PI*2);
+    ctx.strokeStyle='rgba(255,180,225,.95)';ctx.lineWidth=5;ctx.shadowColor='#ff8fd0';ctx.shadowBlur=24;ctx.stroke();ctx.restore();}
+  const cy=iso?y-R*0.3:y;
+  const g=ctx.createRadialGradient(x-R*0.3,cy-R*0.4,R*0.05,x,cy,R);
+  g.addColorStop(0,'rgba(255,255,255,.95)');g.addColorStop(0.3,'rgba(160,225,255,.9)');
+  g.addColorStop(0.75,'rgba(56,132,236,.88)');g.addColorStop(1,'rgba(28,70,190,.72)');
+  ctx.beginPath();ctx.arc(x,cy,R,0,Math.PI*2);ctx.fillStyle=g;ctx.fill();
+  ctx.strokeStyle='rgba(220,240,255,.8)';ctx.lineWidth=2;ctx.stroke();
+  return cy;
+}
+function fortCenters(){const n=state.n,c0=(n-K)/2;
+  return{n:[c0+K-0.5,c0+0.5],w:[c0+0.5,c0+0.5],e:[c0+K-0.5,c0+K-0.5],c:[n/2,n/2],s:[c0+0.5,c0+K-0.5]};}
+function draw(ctx,g){
+  const n=state.n,H=g.H,P=g.P,u=g.u,fs=u*0.62,c0=(n-K)/2;
+  const bg=ctx.createRadialGradient(W/2,H/2,40,W/2,H/2,W*0.75);
+  bg.addColorStop(0,'#1c2b66');bg.addColorStop(1,'#070b1d');ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
+  const poly=(c,r,w,h)=>{const a=P(c,r),b=P(c+w,r),d=P(c+w,r+h),e=P(c,r+h);
+    ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.lineTo(d[0],d[1]);ctx.lineTo(e[0],e[1]);ctx.closePath();};
+  const sums={};ctx.lineWidth=1;
+  for(let r=0;r<n;r++)for(let c=0;c<n;c++){
+    if(inCastle(c,r,n))continue;
+    const ch=cell(c,r),a=state.al[ch];poly(c,r,1,1);
+    if(a){ctx.globalAlpha=0.88;ctx.fillStyle=a.color;ctx.fill();ctx.globalAlpha=1;
+      const s=sums[ch]||(sums[ch]=[0,0,0]);s[0]+=c+0.5;s[1]+=r+0.5;s[2]++;}
+    else{ctx.fillStyle=state.showBorder&&c+r===n-1?'#05070f':state.showBorder&&c+r>n-1?'rgba(214,72,104,.5)':'rgba(74,120,232,.5)';ctx.fill();}
+    ctx.strokeStyle='rgba(255,255,255,.22)';ctx.stroke();
+  }
+  /* region outlines */
+  const at=(c,r)=>(c<0||r<0||c>=n||r>=n||inCastle(c,r,n))?'':cell(c,r);
+  ctx.beginPath();
+  const edge=(a,b)=>{ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);};
+  for(let r=0;r<n;r++)for(let c=0;c<n;c++){
+    if(inCastle(c,r,n))continue;const ch=cell(c,r);if(!state.al[ch])continue;
+    if(at(c,r-1)!==ch)edge(P(c,r),P(c+1,r));
+    if(at(c,r+1)!==ch)edge(P(c,r+1),P(c+1,r+1));
+    if(at(c-1,r)!==ch)edge(P(c,r),P(c,r+1));
+    if(at(c+1,r)!==ch)edge(P(c+1,r),P(c+1,r+1));
+  }
+  ctx.lineCap='round';ctx.lineWidth=2.5;ctx.strokeStyle='rgba(255,255,255,.92)';ctx.stroke();
+  if(state.showBorder){const a=P(n,0),b=P(0,n);ctx.save();ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);
+    ctx.strokeStyle='#ff3b5c';ctx.lineWidth=4;ctx.shadowColor='#ff3b5c';ctx.shadowBlur=16;ctx.stroke();ctx.restore();}
+  /* castle block */
+  poly(c0,c0,K,K);ctx.fillStyle='rgba(12,22,66,.94)';ctx.fill();ctx.strokeStyle='rgba(160,200,255,.65)';ctx.lineWidth=2;ctx.stroke();
+  const fc=fortCenters();let allText=state.castleName+state.enemyName+'北東南西砲台';
+  for(const k of ['n','w','e','c','s']){
+    const p=P(fc[k][0],fc[k][1]),big=k==='c',R=big?u*2:u*0.74;
+    const cy=dome(ctx,p[0],p[1],R,big);
+    const holder=state.al[state.forts[k]],size=big?fs*1.1:fs*0.6;
+    txt(ctx,big?state.castleName:FORTS[k],p[0],cy-(holder?size*0.5:0),size,'#ffffff','#0a1030');
+    if(holder){const hs=big?fs:fs*0.72,hy=cy+size*0.5+hs*0.25;
+      ctx.fillStyle=holder.color;ctx.fillRect(p[0]-R*0.7,hy+hs*0.62,R*1.4,Math.max(3,hs*0.16));
+      txt(ctx,holder.name||'?',p[0],hy,hs,holder.color,'#ffffff');}
+  }
+  /* alliance labels */
+  lastLabels=[];
+  for(const id of sortedIds()){const a=state.al[id];allText+=a.name+a.note;
+    let gx,gy;if(a.lx!=null){gx=a.lx;gy=a.ly;}else if(sums[id]){gx=sums[id][0]/sums[id][2];gy=sums[id][1]/sums[id][2];}else continue;
+    if(a.lx!=null&&!sums[id])continue;
+    const p=P(gx,gy);lastLabels.push({id,x:p[0],y:p[1]});
+    txt(ctx,a.name||'?',p[0],p[1]-(a.note?fs*0.3:0),fs,'#ffffff','#0a1030');
+    if(a.note)txt(ctx,a.note,p[0],p[1]+fs*0.62,fs*0.62,'#ffe27a','#0a1030');
+  }
+  if(state.showBorder&&state.enemyName){const p=P(n*0.76,n*0.76);txt(ctx,state.enemyName,p[0],p[1],fs*1.5,'#12142a','#ffffff');}
+  return allText;
+}
+function render(){
+  const g=geom(),h=Math.round(g.H*S);
+  if(cv.width!==W*S||cv.height!==h){cv.width=W*S;cv.height=h;}
+  const ctx=cv.getContext('2d');ctx.setTransform(S,0,0,S,0,0);
+  const key=draw(ctx,g);
+  if(key!==fontKey&&document.fonts&&document.fonts.load){fontKey=key;
+    document.fonts.load('800 20px "M PLUS Rounded 1c"',key).then(()=>render(),()=>{});}
+}
+
+/* ---------- panel ---------- */
+function renderChips(){
+  const box=$('chips');box.textContent='';
+  for(const id of sortedIds()){const a=state.al[id],b=document.createElement('button');
+    b.type='button';b.className='chip';b.setAttribute('aria-pressed',String(tool==='paint'&&sel===id));
+    const d=document.createElement('span');d.className='dot';d.style.background=a.color;
+    const t=document.createElement('span');t.textContent=a.name||'（名前なし）';
+    b.append(d,t);b.addEventListener('click',()=>{sel=id;tool='paint';renderUI();});box.append(b);}
+}
+function setVal(el,v){if(document.activeElement!==el&&el.value!==v)el.value=v;}
+function renderUI(){
+  if(!state.al[sel])sel=sortedIds()[0]||null;
+  renderChips();
+  $('erase').setAttribute('aria-pressed',String(tool==='erase'));
+  $('move').setAttribute('aria-pressed',String(tool==='move'));
+  $('v-iso').setAttribute('aria-pressed',String(view==='iso'));
+  $('v-flat').setAttribute('aria-pressed',String(view==='flat'));
+  const a=state.al[sel];$('editor').hidden=!a;
+  if(a){setVal($('al-name'),a.name);setVal($('al-note'),a.note);
+    const box=$('al-colors');box.textContent='';
+    for(const col of PALETTE){const b=document.createElement('button');b.type='button';b.className='sw';b.style.background=col;
+      b.setAttribute('aria-label','色 '+col);b.setAttribute('aria-pressed',String(a.color.toLowerCase()===col));
+      b.addEventListener('click',()=>{a.color=col;commit({al:{[sel]:{color:col}}});renderAll();});box.append(b);}}
+  setVal($('castle-name'),state.castleName);setVal($('enemy-name'),state.enemyName);
+  setVal($('size'),String(state.n));$('border').checked=state.showBorder;
+  $('hint').textContent=tool==='move'?'同盟名のラベルをつかんで、好きな位置へ動かせます。'
+    :tool==='erase'?'消しゴム中。マスをなぞると塗りが消えます。砲台・城をタップすると担当が外れます。'
+    :a?'「'+(a.name||'名前なし')+'」で塗り中。マスをなぞると塗れます。砲台や城をタップすると担当同盟になります。':'まず「＋ 同盟を追加」で同盟を作ってください。';
+  const ed=editable();document.querySelectorAll('[data-edit],.sw').forEach(el=>{el.disabled=!ed;});
+  if(!ed)$('hint').textContent=cur?'見るだけのモードです。塗るには「編集する（合言葉）」を押してください。':'まだ保存された王城戦がありません。「＋ 新しい王城戦」から作成してください。';
+  syncRec();setStatus();
+}
+function renderAll(){renderUI();render();}
+
+/* ---------- pointer ---------- */
+function pt(e,g){const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*g.H/r.height};}
+function paintAt(fc,fr){
+  const c=Math.floor(fc),r=Math.floor(fr);if(!paintable(c,r))return;
+  const ch=tool==='erase'?'.':sel;if(!ch||cell(c,r)===ch)return;
+  if(!(('r'+r) in stroke.before))stroke.before['r'+r]=state.rows['r'+r];
+  setCell(c,r,ch);stroke.changed=true;
+}
+cv.addEventListener('pointerdown',e=>{
+  if(e.button)return;e.preventDefault();if(!canEdit())return;
+  const g=geom(),p=pt(e,g);
+  if(tool==='move'){let best=null,bd=70;
+    for(const l of lastLabels){const d=Math.hypot(l.x-p.x,l.y-p.y);if(d<bd){bd=d;best=l;}}
+    if(best){stroke={type:'move',id:best.id};try{cv.setPointerCapture(e.pointerId);}catch(x){}}
+    return;}
+  const q=g.inv(p.x,p.y),c=Math.floor(q[0]),r=Math.floor(q[1]);
+  if(inCastle(c,r,state.n)){
+    const fc=fortCenters();let key='c';
+    for(const k of ['n','e','s','w'])if(Math.hypot(fc[k][0]-q[0],fc[k][1]-q[1])<1.15)key=k;
+    const old=state.forts[key],val=tool==='erase'?'':(old===sel?'':(sel||''));
+    if(val!==old){undoStack.push({forts:{[key]:old}});state.forts[key]=val;commit({forts:{[key]:val}});renderAll();}
+    return;}
+  try{cv.setPointerCapture(e.pointerId);}catch(x){}
+  stroke={type:'paint',before:{},changed:false,last:q};paintAt(q[0],q[1]);if(stroke.changed)render();
+});
+cv.addEventListener('pointermove',e=>{
+  if(!stroke)return;const g=geom(),p=pt(e,g),q=g.inv(p.x,p.y);
+  if(stroke.type==='move'){const a=state.al[stroke.id];if(!a)return;
+    a.lx=Math.round(clamp(q[0],0,state.n)*10)/10;a.ly=Math.round(clamp(q[1],0,state.n)*10)/10;stroke.changed=true;render();return;}
+  const l=stroke.last,dist=Math.hypot(q[0]-l[0],q[1]-l[1]),steps=Math.max(1,Math.ceil(dist/0.4)),was=stroke.changed;
+  stroke.changed=false;
+  for(let i=1;i<=steps;i++)paintAt(l[0]+(q[0]-l[0])*i/steps,l[1]+(q[1]-l[1])*i/steps);
+  stroke.last=q;if(stroke.changed)render();stroke.changed=stroke.changed||was;
+});
+function endStroke(){
+  if(!stroke)return;const s=stroke;stroke=null;
+  if(s.type==='move'){const a=state.al[s.id];if(a&&s.changed)commit({al:{[s.id]:{lx:a.lx,ly:a.ly}}});}
+  else if(s.changed){const rows={};for(const k in s.before)rows[k]=state.rows[k];
+    undoStack.push({rows:s.before});if(undoStack.length>60)undoStack.shift();commit({rows});renderUI();}
+  if(pendingSnap){const p=pendingSnap;pendingSnap=null;onSnap(p);}
+}
+cv.addEventListener('pointerup',endStroke);cv.addEventListener('pointercancel',endStroke);
+
+/* ---------- controls ---------- */
+$('v-iso').addEventListener('click',()=>{view='iso';try{localStorage.setItem(LS+'-view','iso');}catch(e){}renderAll();});
+$('v-flat').addEventListener('click',()=>{view='flat';try{localStorage.setItem(LS+'-view','flat');}catch(e){}renderAll();});
+$('erase').addEventListener('click',()=>{tool=tool==='erase'?'paint':'erase';renderUI();});
+$('move').addEventListener('click',()=>{tool=tool==='move'?'paint':'move';renderUI();});
+$('undo').addEventListener('click',()=>{
+  const u=undoStack.pop();if(!u)return;const p={};
+  if(u.rows){p.rows={};for(const k in u.rows)if(k in state.rows){state.rows[k]=u.rows[k];p.rows[k]=u.rows[k];}}
+  if(u.forts){p.forts={};for(const k in u.forts){const v=state.al[u.forts[k]]?u.forts[k]:'';state.forts[k]=v;p.forts[k]=v;}}
+  state=normalize(state);commit(p);renderAll();
+});
+$('add').addEventListener('click',()=>{
+  const id=[...IDS].find(ch=>!state.al[ch]);if(!id)return;
+  const ids=sortedIds(),order=ids.length?state.al[ids[ids.length-1]].order+1:0;
+  const used=ids.map(i=>state.al[i].color.toLowerCase()),color=PALETTE.find(c=>!used.includes(c))||PALETTE[order%PALETTE.length];
+  const a={name:'新同盟',note:'',color,order,lx:null,ly:null};
+  state.al[id]=a;sel=id;tool='paint';commit({al:{[id]:clone(a)}});renderAll();
+  const el=$('al-name');el.value=a.name;el.focus();el.select();
+});
+let typeTimer=null;
+function typed(patchFn){render();renderChips();commit(patchFn());}
+$('al-name').addEventListener('input',e=>{const a=state.al[sel];if(!a)return;const id=sel;a.name=e.target.value.slice(0,10);typed(()=>({al:{[id]:{name:state.al[id]?state.al[id].name:''}}}));});
+$('al-note').addEventListener('input',e=>{const a=state.al[sel];if(!a)return;const id=sel;a.note=e.target.value.slice(0,14);typed(()=>({al:{[id]:{note:state.al[id]?state.al[id].note:''}}}));});
+$('castle-name').addEventListener('input',e=>{state.castleName=e.target.value.slice(0,12);typed(()=>({castleName:state.castleName}));});
+$('enemy-name').addEventListener('input',e=>{state.enemyName=e.target.value.slice(0,12);typed(()=>({enemyName:state.enemyName}));});
+$('al-reset').addEventListener('click',()=>{const a=state.al[sel];if(!a)return;a.lx=a.ly=null;commit({al:{[sel]:{lx:null,ly:null}}});render();});
+function twoStep(btn,label,run){let armed=false,t=null;
+  btn.addEventListener('click',()=>{if(!armed){armed=true;btn.textContent='もう一度押すと実行';t=setTimeout(()=>{armed=false;btn.textContent=label;},3000);return;}
+    clearTimeout(t);armed=false;btn.textContent=label;run();});}
+twoStep($('al-del'),'この同盟を削除',()=>{
+  const id=sel;if(!state.al[id])return;const p={al:{[id]:null},rows:{},forts:{}};
+  for(let r=0;r<state.n;r++){const k='r'+r;if(state.rows[k].includes(id)){state.rows[k]=state.rows[k].split(id).join('.');p.rows[k]=state.rows[k];}}
+  for(const k in state.forts)if(state.forts[k]===id){state.forts[k]='';p.forts[k]='';}
+  delete state.al[id];undoStack=[];commit(p);renderAll();
+});
+twoStep($('clear'),'塗りを全部消す',()=>{
+  for(let r=0;r<state.n;r++)state.rows['r'+r]='.'.repeat(state.n);
+  for(const k in state.forts)state.forts[k]='';for(const id in state.al){state.al[id].lx=state.al[id].ly=null;}
+  undoStack=[];commit({},true);renderAll();
+});
+$('size').addEventListener('change',e=>{
+  const nn=+e.target.value,on=state.n;if(!SIZES.includes(nn)||nn===on)return;const off=(nn-on)/2,rows={};
+  for(let r=0;r<nn;r++){let row='';for(let c=0;c<nn;c++){const oc=c-off,or=r-off;
+    const ch=(oc>=0&&or>=0&&oc<on&&or<on)?state.rows['r'+or][oc]:'.';row+=paintableN(c,r,nn,state.showBorder)?ch:'.';}rows['r'+r]=row;}
+  for(const id in state.al){const a=state.al[id];if(a.lx!=null){a.lx=clamp(a.lx+off,0,nn);a.ly=clamp(a.ly+off,0,nn);}}
+  state.n=nn;state.rows=rows;undoStack=[];commit({},true);renderAll();
+});
+$('border').addEventListener('change',e=>{state.showBorder=e.target.checked;state=normalize(state);undoStack=[];commit({},true);renderAll();});
+
+/* ---------- dialogs ---------- */
+let modalKind=null,picUrl=null;
+function openModal(kind,title){
+  modalKind=kind;$('modal').hidden=false;$('m-title').textContent=title;$('m-msg').textContent='';
+  $('m-img').hidden=kind!=='img';$('m-pass').hidden=kind!=='pass';$('m-new').hidden=kind!=='new';
+  $('m-save').hidden=kind!=='img';$('m-ok').hidden=kind==='img';$('m-ok').textContent=kind==='new'?'作成する':'OK';
+  (kind==='pass'?$('m-pw'):kind==='new'?$('n-title'):$('m-close')).focus();
+}
+function closeModal(){$('modal').hidden=true;modalKind=null;}
+function openPass(){$('m-pw').value='';openModal('pass','合言葉を入力');}
+function openNew(){
+  if(!pass){openPass();return;}
+  $('n-title').value='王城戦';
+  const d=new Date();$('n-date').value=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  openModal('new','新しい王城戦を作る');
+}
+$('m-close').addEventListener('click',closeModal);
+$('modal').addEventListener('click',e=>{if(e.target===$('modal'))closeModal();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal();});
+$('m-form').addEventListener('submit',async e=>{
+  e.preventDefault();const msg=$('m-msg');
+  if(modalKind==='pass'){
+    const pw=$('m-pw').value;if(!pw)return;msg.textContent='確認中…';
+    try{await api('POST',null,{action:'check',password:pw});pass=pw;try{localStorage.setItem(LS+'-pass',pw);}catch(x){}
+      closeModal();renderAll();if(!cur)openNew();}
+    catch(x){msg.textContent=x.status===401?'合言葉が違います。':x.status===500?'サーバー側の設定（合言葉かRedis）がまだ終わっていません。':'確認できませんでした。通信を確かめてもう一度どうぞ。';}
+  }else if(modalKind==='new'){
+    const title=$('n-title').value.trim()||'王城戦',date=$('n-date').value;let st=clone(state);
+    if(!$('n-copy').checked){for(let r=0;r<st.n;r++)st.rows['r'+r]='.'.repeat(st.n);for(const k in st.forts)st.forts[k]='';for(const id in st.al)st.al[id].lx=st.al[id].ly=null;}
+    st=normalize(st);msg.textContent='作成中…';
+    try{const r=await api('POST',null,{action:'create',password:pass,title,date,set:toFields(st)});
+      await loadList();await openBoard(r.id);closeModal();}
+    catch(x){if(x.status===401){forgetPass();openPass();$('m-msg').textContent='合言葉が違います。';}else msg.textContent='作成できませんでした。もう一度どうぞ。';}
+  }
+});
+$('lock').addEventListener('click',()=>{if(pass){forgetPass();renderAll();}else openPass();});
+$('new').addEventListener('click',openNew);
+$('battle').addEventListener('change',e=>{if(e.target.value)openBoard(e.target.value);});
+$('b-save').addEventListener('click',async()=>{
+  if(!editable())return;const title=$('b-title').value.trim()||'王城戦',date=$('b-date').value;
+  try{await api('POST',null,{action:'meta',password:pass,id:cur,title,date});await loadList();renderUI();$('hint').textContent='名前と日付を保存しました。';}
+  catch(x){$('hint').textContent='保存できませんでした。もう一度どうぞ。';}
+});
+twoStep($('b-del'),'この記録を削除',async()=>{
+  if(!editable())return;
+  try{await api('POST',null,{action:'delete',password:pass,id:cur});cur=null;await loadList();
+    if(boards[0])await openBoard(boards[0].id);else{state=defaultState();try{history.replaceState(null,'',location.pathname);}catch(x){}renderAll();}}
+  catch(x){$('hint').textContent='削除できませんでした。もう一度どうぞ。';}
+});
+$('png').addEventListener('click',()=>{
+  const g=geom(),c=document.createElement('canvas');c.width=W*2;c.height=Math.round(g.H*2);
+  const x=c.getContext('2d');x.setTransform(2,0,0,2,0,0);draw(x,g);
+  c.toBlob(b=>{if(!b)return;if(picUrl)URL.revokeObjectURL(picUrl);picUrl=URL.createObjectURL(b);
+    $('m-pic').src=picUrl;$('m-save').href=picUrl;openModal('img','配置図の画像');},'image/png');
+});
+
+renderAll();connect();
+})();
+</script>
+</body>
+</html>
