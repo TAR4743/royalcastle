@@ -859,7 +859,8 @@ function noticeParts(mode){
   for(const k of ['c','n','e','s','w']){const a=state.al[state.forts[k]];if(a&&a.name)body.push((chat?(k==='c'?'🔴':'🔸'):'◎')+han(fn[k])+' '+han(a.name));}
   const used=new Set(Object.values(state.rows).join(''));
   const nums=alNums(),open=[],slots=[];
-  for(const id of sortedIds()){const a=state.al[id],num=nums[id];if(!used.has(id)||(!a.name&&!num))continue;
+  const byNum=sortedIds().sort((x,y)=>(nums[x]||999)-(nums[y]||999));
+  for(const id of byNum){const a=state.al[id],num=nums[id];if(!used.has(id)||(!a.name&&!num))continue;
     const line=(chat?'🔹':'■')+(num?num+' ':'')+(a.name?han(a.name):'未定')+(a.note?' '+han(a.note):'');body.push(line);
     if(num){if(a.name)slots.push(line);else open.push(num);}}
   if(open.length)slots.unshift((chat?'🔸':'◎')+'空き '+open.join(' '));
