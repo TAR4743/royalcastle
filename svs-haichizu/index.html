@@ -60,6 +60,8 @@ button:disabled,input:disabled,select:disabled{opacity:.45;cursor:not-allowed}
 #memo-stat{margin:0;font-size:13px;font-weight:800}
 #memo-warn{margin:0;padding-left:18px;font-size:13px;color:var(--accent)}
 #memo-warn:empty{display:none}
+#memo .row{align-items:flex-end}
+.note{margin:0;font-size:12px;color:var(--mute)}
 </style>
 <main class="wrap">
 <section class="stage" aria-label="配置図">
@@ -89,6 +91,17 @@ button:disabled,input:disabled,select:disabled{opacity:.45;cursor:not-allowed}
     <p id="memo-stat" role="status"></p>
     <ul id="memo-warn"></ul>
     <div class="row" id="memo-copy"></div>
+    <h2>テンプレ</h2>
+    <div class="row">
+      <label class="field" for="tpl-sel">テンプレをえらぶ<select id="tpl-sel"></select></label>
+      <button type="button" class="btn" id="tpl-load" data-edit>読み込む</button>
+      <button type="button" class="btn danger" id="tpl-del" data-edit>削除</button>
+    </div>
+    <div class="row">
+      <label class="field" for="tpl-name">今の文面をテンプレとして保存<input id="tpl-name" maxlength="30" autocomplete="off" placeholder="テンプレ名" data-edit></label>
+      <button type="button" class="btn" id="tpl-save" data-edit>テンプレ保存</button>
+    </div>
+    <p class="note">下書きは入力するたびに自動で保存され、王城戦ごとに残ります。テンプレの中に {日付} {名前} {配置} {URL} と書いておくと、読み込むときにその王城戦の内容に置き換わります。</p>
   </div>
 </section>
 
@@ -409,7 +422,7 @@ function setStatus(){
   $('lock').textContent=pass?'編集を終える':'編集する（合言葉）';
 }
 async function connect(){
-  await loadList();loading=false;
+  await loadList();loading=false;loadTpls();
   const h=(location.hash.match(/^#b-([a-z0-9]{4,16})$/)||[])[1];
   const first=boards.find(b=>b.id===h)||boards[0];
   if(first)await openBoard(first.id);else renderAll();
@@ -783,18 +796,38 @@ twoStep($('b-del'),'この記録を削除',async()=>{
   catch(x){$('hint').textContent='削除できませんでした。もう一度どうぞ。';}
 });
 const han=t=>String(t).replace(/[０-９Ａ-Ｚａ-ｚ]/g,ch=>String.fromCharCode(ch.charCodeAt(0)-0xFEE0));
-function noticeLines(mode){
-  const chat=mode!=='notice',b=boards.find(x=>x.id===cur),L=[];let d='';
-  if(b&&b.date){const m=b.date.match(/^\d{4}-(\d{2})-(\d{2})$/);if(m)d=(+m[1])+'/'+(+m[2])+' ';}
-  const title=d+han((b&&b.title)||'王城戦')+' 配置';
-  L.push(chat?'👑'+title:'《'+title+'》');
+function noticeParts(mode){
+  const chat=mode!=='notice',b=boards.find(x=>x.id===cur),body=[];let date='';
+  if(b&&b.date){const m=b.date.match(/^\d{4}-(\d{2})-(\d{2})$/);if(m)date=(+m[1])+'/'+(+m[2]);}
   const fn={c:state.castleName,n:'北砲台',e:'東砲台',s:'南砲台',w:'西砲台'};
-  for(const k of ['c','n','e','s','w']){const a=state.al[state.forts[k]];if(a&&a.name)L.push((chat?(k==='c'?'🔴':'🔸'):'◎')+han(fn[k])+' '+han(a.name));}
+  for(const k of ['c','n','e','s','w']){const a=state.al[state.forts[k]];if(a&&a.name)body.push((chat?(k==='c'?'🔴':'🔸'):'◎')+han(fn[k])+' '+han(a.name));}
   const used=new Set(Object.values(state.rows).join(''));
-  for(const id of sortedIds()){const a=state.al[id];if(!used.has(id)||!a.name)continue;L.push((chat?'🔹':'■')+han(a.name)+(a.note?' '+han(a.note):''));}
-  sortedNotes().forEach((id,i)=>{const t=state.notes[id].t;if(t)L.push((i+1)+' '+han(t));});
-  if(cur)L.push((chat?'💬':'→')+location.href.replace(/^https?:\/\//,''));
-  return L;
+  for(const id of sortedIds()){const a=state.al[id];if(!used.has(id)||!a.name)continue;body.push((chat?'🔹':'■')+han(a.name)+(a.note?' '+han(a.note):''));}
+  sortedNotes().forEach((id,i)=>{const t=state.notes[id].t;if(t)body.push((i+1)+' '+han(t));});
+  return{date,title:han((b&&b.title)||'王城戦'),body,url:cur?location.href.replace(/^https?:\/\//,''):''};
+}
+function noticeLines(mode){
+  const chat=mode!=='notice',p=noticeParts(mode),t=(p.date?p.date+' ':'')+p.title+' 配置',L=[chat?'👑'+t:'《'+t+'》',...p.body];
+  if(p.url)L.push((chat?'💬':'→')+p.url);return L;
+}
+const TPL_BASE=[
+  {id:'b0',name:'配置のお知らせ',mode:'chat',text:'👑{日付} {名前}\n📣配置を決めました\n{配置}\n💬配置図\n{URL}'},
+  {id:'b1',name:'集合と準備',mode:'chat',text:'👑{日付} {名前}\n🕘集合 __:__\n🔺シールドを忘れずに\n🍖資源と兵の準備を\n💬配置図\n{URL}'},
+  {id:'b2',name:'配置のお知らせ',mode:'notice',text:'《{日付} {名前}》\n■配置\n{配置}\n※配置図→{URL}'}];
+let tpls=[];
+const allTpls=()=>TPL_BASE.concat(tpls);
+function renderTpls(){
+  const sel=$('tpl-sel'),v=sel.value;sel.textContent='';
+  for(const t of allTpls()){const o=document.createElement('option');o.value=t.id;o.textContent=(t.id.length===2?'【基本】':'')+t.name+(t.mode==='notice'?'（同盟通知）':'');sel.append(o);}
+  if([...sel.options].some(o=>o.value===v))sel.value=v;
+}
+async function loadTpls(){
+  try{const r=await api('GET',{tpl:1,t:Date.now()});tpls=(r.tpls||[]).filter(t=>t&&typeof t.id==='string'&&typeof t.text==='string').map(t=>({id:t.id,name:String(t.name||'').slice(0,30),mode:t.mode==='notice'?'notice':'chat',text:t.text.slice(0,2000)}));}catch(e){}
+  renderTpls();
+}
+function fillTpl(text,mode){
+  const p=noticeParts(mode);
+  return text.replace(/\{日付\} ?/g,p.date?p.date+' ':'').replace(/\{名前\}/g,p.title).replace(/\{配置\}/g,p.body.join('\n')||'（配置はまだありません）').replace(/\{URL\}/g,p.url);
 }
 let memoMode='chat';
 const EMO_OK=new Set([...'🐭🐮🐯🐺🐻🐼😺🐶🐵🐴🐳🙈🙉👯👮🙋🙌😵😶😷😊😎😏😚😛😜😝💚💛💜💝💞🔺🔻🔴🔵🔷🔸🔹🍀🎃🎯🔔📣💬🕘🕜🚇🚈🚉🚐🅰🅱🉐🌀🌱🌴🌲🌳🍃🍄🍅🍆🍈🍉🍐🍑🍒🍓🍔🍖🍗🍘🍙🍠🍡🍢👑💎✅🔳▢💡☝⭕❌🔰🔘⚫⚪◾◻']);
@@ -839,6 +872,26 @@ $('mm-chat').addEventListener('click',()=>{memoMode='chat';renderMemo();});
 $('mm-notice').addEventListener('click',()=>{memoMode='notice';renderMemo();});
 $('memo-han').addEventListener('click',()=>{if(editable())setMemo(han(state.memo[memoMode]||''));});
 $('memo-fill').addEventListener('click',()=>{if(!editable())return;const c=(state.memo[memoMode]||'').replace(/\n+$/,'');setMemo((c?c+'\n':'')+noticeLines(memoMode).join('\n'));});
+let tplArm=0;
+$('tpl-load').addEventListener('click',()=>{
+  if(!editable())return;const t=allTpls().find(x=>x.id===$('tpl-sel').value),btn=$('tpl-load');if(!t)return;
+  if((state.memo[t.mode]||'').trim()&&Date.now()-tplArm>4000){tplArm=Date.now();btn.textContent='もう一度押すと今の下書きを置き換え';setTimeout(()=>{btn.textContent='読み込む';},4000);return;}
+  tplArm=0;btn.textContent='読み込む';memoMode=t.mode;setMemo(fillTpl(t.text,t.mode));
+});
+$('tpl-save').addEventListener('click',async()=>{
+  if(!editable())return;const name=$('tpl-name').value.trim(),text=state.memo[memoMode]||'',st=$('memo-stat');
+  if(!name){st.textContent='テンプレ名を入れてください。';return;}
+  if(!text.trim()){st.textContent='文面が空なので保存できません。';return;}
+  try{const r=await api('POST',null,{action:'tplSave',password:pass,name,mode:memoMode,text});await loadTpls();$('tpl-sel').value=r.id;$('tpl-name').value='';st.textContent='テンプレ「'+name+'」を保存しました。';}
+  catch(x){st.textContent=x.status===401?'合言葉が違います。':x.status===400?'保存できませんでした。テンプレは50個までです。':'保存できませんでした。もう一度どうぞ。';}
+});
+twoStep($('tpl-del'),'削除',async()=>{
+  if(!editable())return;const id=$('tpl-sel').value,st=$('memo-stat');
+  if(id.length===2){st.textContent='【基本】のテンプレは削除できません。';return;}
+  try{await api('POST',null,{action:'tplDelete',password:pass,id});await loadTpls();st.textContent='テンプレを削除しました。';}
+  catch(x){st.textContent='削除できませんでした。もう一度どうぞ。';}
+});
+renderTpls();
 $('notice').addEventListener('click',()=>{$('memo').scrollIntoView({behavior:'smooth',block:'start'});});
 $('b-copy').addEventListener('click',()=>{
   if(!editable())return;const b=boards.find(x=>x.id===cur);openNew();
