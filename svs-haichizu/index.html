@@ -89,18 +89,6 @@ button:disabled,input:disabled,select:disabled{opacity:.45;cursor:not-allowed}
 .danger{color:var(--danger);border-color:#70304a}
 </style>
 <aside class="side">
-  <div class="card" id="rec" hidden>
-    <h2>この王城戦の記録</h2>
-    <div class="row">
-      <label class="field" for="b-title">名前<input id="b-title" data-edit maxlength="30" autocomplete="off"></label>
-      <label class="field" for="b-date">日付<input id="b-date" data-edit type="date"></label>
-    </div>
-    <div class="row">
-      <button type="button" class="btn" id="b-save" data-edit>名前と日付を保存</button>
-      <button type="button" class="btn danger" id="b-del" data-edit>この記録を削除</button>
-    </div>
-  </div>
-
   <div class="card">
     <h2>塗る同盟をえらぶ</h2>
     <div id="chips"></div>
@@ -139,6 +127,18 @@ button:disabled,input:disabled,select:disabled{opacity:.45;cursor:not-allowed}
     <label class="check" for="border"><input type="checkbox" id="border" data-edit> 国境線を入れて敵国側を赤くする</label>
     <div class="row"><button type="button" class="btn" id="flip" data-edit>自国と敵国の左右を入れ替える</button></div>
     <div class="row"><button type="button" class="btn danger" id="clear" data-edit>塗りを全部消す</button></div>
+  </div>
+
+  <div class="card" id="rec" hidden>
+    <h2>この王城戦の記録</h2>
+    <div class="row">
+      <label class="field" for="b-title">名前<input id="b-title" data-edit maxlength="30" autocomplete="off"></label>
+      <label class="field" for="b-date">日付<input id="b-date" data-edit type="date"></label>
+    </div>
+    <div class="row">
+      <button type="button" class="btn" id="b-save" data-edit>名前と日付を保存</button>
+      <button type="button" class="btn danger" id="b-del" data-edit>この記録を削除</button>
+    </div>
   </div>
 </aside>
 </main>
