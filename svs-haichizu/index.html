@@ -106,6 +106,7 @@ button:disabled,input:disabled,select:disabled{opacity:.45;cursor:not-allowed}
 .nrow{display:flex;gap:5px;align-items:center}
 .nrow input{flex:1;min-width:0;background:#0c1330;border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:14px;color:var(--ink)}
 .nrow .btn{padding:5px 8px}
+.nrow .ncol{flex:none;width:36px;height:32px;padding:1px;cursor:pointer}
 .nnum{width:24px;height:24px;border-radius:50%;background:#e11d48;color:#fff;font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center;flex:none}
 #m-posts{display:flex;flex-direction:column;gap:12px}
 #m-posts>div{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
@@ -151,7 +152,7 @@ button:disabled,input:disabled,select:disabled{opacity:.45;cursor:not-allowed}
       <button type="button" class="btn" id="note-add" aria-pressed="false">＋ 付箋を置く</button>
       <button type="button" class="btn" id="arrow-add" aria-pressed="false">＋ 矢印を引く</button>
     </div>
-    <p class="note">動かすときは「ラベルを動かす」を使います。矢印は根元をつかむと全体が、先をつかむと先だけが動きます。矢印にも文を付けられます。</p>
+    <p class="note">パソコンでは、矢印や付箋をマウスでそのままつかんで好きな位置へ動かせます。スマホでは「ラベルを動かす」を押してから動かします。矢印は根元をつかむと全体が、先をつかむと先だけが動きます。矢印の色は一覧の色ボタンで自由に選べます。</p>
   </div>
   </div>
   <div class="tabp" id="tp-memo" hidden>
@@ -300,7 +301,8 @@ function normalize(d){
   if(d.notes&&typeof d.notes==='object') for(const id of Object.keys(d.notes)){const v=d.notes[id];
     if(id.length!==1||!IDS.includes(id)||!v||typeof v!=='object'||typeof v.x!=='number'||typeof v.y!=='number'||!isFinite(v.x)||!isFinite(v.y)) continue;
     o.notes[id]={t:str(v.t,40,''),x:clamp(v.x,0,n),y:clamp(v.y,0,n),o:+v.o||0};
-    if(typeof v.x2==='number'&&typeof v.y2==='number'&&isFinite(v.x2)&&isFinite(v.y2)){o.notes[id].x2=clamp(v.x2,0,n);o.notes[id].y2=clamp(v.y2,0,n);}}
+    if(typeof v.x2==='number'&&typeof v.y2==='number'&&isFinite(v.x2)&&isFinite(v.y2)){o.notes[id].x2=clamp(v.x2,0,n);o.notes[id].y2=clamp(v.y2,0,n);}
+    if(typeof v.c==='string'&&/^#[0-9a-fA-F]{6}$/.test(v.c))o.notes[id].c=v.c;}
   o.memo={chat:str(d.memo&&d.memo.chat,2000,''),notice:str(d.memo&&d.memo.notice,400,'')};
   for(let r=0;r<n;r++){const s=d.rows&&typeof d.rows['r'+r]==='string'?d.rows['r'+r]:'';let row='';
     for(let c=0;c<n;c++){const ch=s[c];row+=(ch&&o.al[ch]&&paintableN(c,r,n,o.showBorder,o.side))?ch:'.';}
@@ -520,11 +522,11 @@ function drawCannon(ctx,x,y,R,ang,col){
 const IMG={};
 for(const k of ['castle','cn','cs','ce']){const im=new Image();im.onload=()=>{IMG[k]=im;render();};im.src='img/'+(k==='castle'?'castle2':k)+'.png';}
 let previewArrow=null;
-function arrow(ctx,a,b,fs){
+function arrow(ctx,a,b,fs,color){
   const dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy);if(L<4)return;
   const ux=dx/L,uy=dy/L,hw=fs*0.5,hl=Math.min(fs*0.95,L*0.6),hx=b[0]-ux*hl,hy=b[1]-uy*hl;
   ctx.lineCap='round';ctx.lineJoin='round';
-  for(const [col,w,g] of [['#0a1030',fs*0.44,fs*0.13],['#ffd34d',fs*0.22,0]]){
+  for(const [col,w,g] of [['#0a1030',fs*0.44,fs*0.13],[color||'#ffd34d',fs*0.22,0]]){
     ctx.strokeStyle=col;ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(hx,hy);ctx.stroke();
     ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(b[0]+ux*g*1.6,b[1]+uy*g*1.6);
     ctx.lineTo(hx-uy*(hw+g)-ux*g,hy+ux*(hw+g)-uy*g);ctx.lineTo(hx+uy*(hw+g)-ux*g,hy-ux*(hw+g)-uy*g);ctx.closePath();ctx.fill();}
@@ -611,7 +613,7 @@ function draw(ctx,g){
   if(state.showBorder&&state.enemyName){const ek=state.side==='R'?0.24:0.76,p=P(n*ek,n*ek);txt(ctx,state.enemyName,p[0],p[1],fs*1.5,'#12142a','#ffffff');}
   const nfs=Math.max(12,fs*0.52);
   sortedNotes().forEach((id,i)=>{const nt=state.notes[id],p=P(nt.x,nt.y),hasA=nt.x2!=null;allText+=nt.t;
-    if(hasA){const q2=P(nt.x2,nt.y2);arrow(ctx,p,q2,fs);lastLabels.push({note:true,head:true,id,x:q2[0],y:q2[1]});}
+    if(hasA){const q2=P(nt.x2,nt.y2);arrow(ctx,p,q2,fs,nt.c);lastLabels.push({note:true,head:true,id,x:q2[0],y:q2[1]});}
     const chars=[...(nt.t||'')],lines=[];for(let j=0;j<chars.length&&lines.length<3;j+=10)lines.push(chars.slice(j,j+10).join(''));
     if(chars.length>30)lines[2]=lines[2].slice(0,-1)+'…';
     ctx.font='800 '+nfs+'px '+FONT;
@@ -668,7 +670,10 @@ function renderNotes(){
     const inp=document.createElement('input');inp.value=state.notes[id].t;inp.maxLength=40;inp.id='note-'+id;inp.placeholder=state.notes[id].x2!=null?'矢印の説明（空でもOK）':'注釈を書く';inp.autocomplete='off';inp.setAttribute('aria-label','付箋'+(i+1)+'の文');
     inp.addEventListener('input',()=>{const nt=state.notes[id];if(!nt||!editable())return;nt.t=inp.value.slice(0,40);render();commit({notes:{[id]:{t:nt.t}}});});
     const mk=(txt,label,fn)=>{const b=document.createElement('button');b.type='button';b.className='btn';b.textContent=txt;b.setAttribute('aria-label','付箋'+(i+1)+'を'+label);b.addEventListener('click',()=>{if(editable())fn();});return b;};
-    row.append(num,inp,mk('▲','上へ',()=>moveNote(id,-1)),mk('▼','下へ',()=>moveNote(id,1)),mk('✕','削除',()=>{delete state.notes[id];commit({notes:{[id]:null}});renderAll();}));
+    row.append(num,inp);
+    if(state.notes[id].x2!=null){const ci=document.createElement('input');ci.type='color';ci.className='ncol';ci.value=state.notes[id].c||'#ffd34d';ci.id='ncol-'+id;ci.setAttribute('aria-label','矢印'+String.fromCharCode(65+i)+'の色');
+      ci.addEventListener('input',()=>{const nt=state.notes[id];if(!nt||!editable())return;nt.c=ci.value;render();commit({notes:{[id]:{c:nt.c}}});});row.append(ci);}
+    row.append(mk('▲','上へ',()=>moveNote(id,-1)),mk('▼','下へ',()=>moveNote(id,1)),mk('✕','削除',()=>{delete state.notes[id];commit({notes:{[id]:null}});renderAll();}));
     for(const el of row.querySelectorAll('input,button'))el.setAttribute('data-edit','');
     box.append(row);});
 }
@@ -719,6 +724,10 @@ function cancelStroke(){
   render();if(pendingSnap){const p=pendingSnap;pendingSnap=null;onSnap(p);}
 }
 cv.addEventListener('pointerdown',e=>{
+  if(!e.button&&tool==='view'&&editable()&&e.pointerType==='mouse'){
+    const g0=geom(),p0=pt(e,g0),hit=lastLabels.find(l=>l.note&&Math.hypot(l.x-p0.x,l.y-p0.y)<22);
+    if(hit){e.preventDefault();const nn=state.notes[hit.id];stroke={type:'nmove',id:hit.id,head:!!hit.head,orig:[nn.x,nn.y,nn.x2,nn.y2]};try{cv.setPointerCapture(e.pointerId);}catch(x){}return;}
+  }
   if(e.button||tool==='view'||!editable()||ptrs.size>1)return;e.preventDefault();
   const g=geom(),p=pt(e,g);
   if(tool==='note'){stroke={type:'nplace',q:g.inv(p.x,p.y)};return;}
@@ -739,7 +748,7 @@ cv.addEventListener('pointerdown',e=>{
 cv.addEventListener('pointermove',e=>{
   if(!stroke||stroke.type==='fort'||stroke.type==='nplace')return;const g=geom(),p=pt(e,g),q=g.inv(p.x,p.y);
   if(stroke.type==='adraw'){previewArrow=[stroke.q0,q];render();return;}
-  if(stroke.type==='nmove'){const nt=state.notes[stroke.id];if(!nt)return;const rx=Math.round(clamp(q[0],0,state.n)*10)/10,ry=Math.round(clamp(q[1],0,state.n)*10)/10;
+  if(stroke.type==='nmove'){const nt=state.notes[stroke.id];if(!nt)return;const rx=Math.round(clamp(q[0],0,state.n)*100)/100,ry=Math.round(clamp(q[1],0,state.n)*100)/100;
     if(stroke.head){nt.x2=rx;nt.y2=ry;}else{if(nt.x2!=null){nt.x2=clamp(nt.x2+rx-nt.x,0,state.n);nt.y2=clamp(nt.y2+ry-nt.y,0,state.n);}nt.x=rx;nt.y=ry;}
     stroke.changed=true;render();return;}
   if(stroke.type==='move'){const a=state.al[stroke.id];if(!a)return;
@@ -761,6 +770,7 @@ function endStroke(){
     undoStack.push({rows:s.before});if(undoStack.length>60)undoStack.shift();commit({rows});renderUI();}
   if(pendingSnap){const p=pendingSnap;pendingSnap=null;onSnap(p);}
 }
+cv.addEventListener('pointermove',e=>{if(stroke||tool!=='view'||!editable()||e.pointerType!=='mouse')return;const g=geom(),p=pt(e,g);cv.style.cursor=lastLabels.some(l=>l.note&&Math.hypot(l.x-p.x,l.y-p.y)<22)?'grab':'default';});
 cv.addEventListener('pointerup',endStroke);cv.addEventListener('pointercancel',cancelStroke);
 
 /* ---------- controls ---------- */
