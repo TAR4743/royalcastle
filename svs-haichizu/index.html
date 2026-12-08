@@ -106,6 +106,7 @@ button:disabled,input:disabled,select:disabled{opacity:.45;cursor:not-allowed}
     <div id="chips"></div>
     <div class="row">
       <button type="button" class="btn" id="add" data-edit>＋ 同盟を追加</button>
+      <button type="button" class="btn" id="look" aria-pressed="true">見るだけ（塗らない）</button>
       <button type="button" class="btn" id="erase" aria-pressed="false">消しゴム</button>
       <button type="button" class="btn" id="move" aria-pressed="false">ラベルを動かす</button>
     </div>
@@ -136,6 +137,7 @@ button:disabled,input:disabled,select:disabled{opacity:.45;cursor:not-allowed}
       </label>
     </div>
     <label class="check" for="border"><input type="checkbox" id="border" data-edit> 国境線を入れて敵国側を赤くする</label>
+    <div class="row"><button type="button" class="btn" id="flip" data-edit>自国と敵国の左右を入れ替える</button></div>
     <div class="row"><button type="button" class="btn danger" id="clear" data-edit>塗りを全部消す</button></div>
   </div>
 </aside>
@@ -193,11 +195,11 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 
 /* ---------- state ---------- */
 const inCastle=(c,r,n)=>{const c0=(n-K)/2;return c>=c0&&c<c0+K&&r>=c0&&r<c0+K;};
-const paintableN=(c,r,n,border)=>c>=0&&r>=0&&c<n&&r<n&&!inCastle(c,r,n)&&!(border&&c+r===n-1);
+const paintableN=(c,r,n,border,side)=>c>=0&&r>=0&&c<n&&r<n&&!inCastle(c,r,n)&&!(border&&(side==='R'?c+r<=n-1:c+r>=n-1));
 function defaultState(){
   const n=22,c0=(n-K)/2,names=['MOF','KMT','KNG','RAN','jpn','SLI','Wof','フリーゾーン'];
   const cols=['#29a3f2','#f5d90a','#7a3fc4','#8fcf7a','#f23fc0','#f5a70a','#8a9bb8','#c2621a'];
-  const s={v:1,n,castleName:'太陽城',enemyName:'敵国',showBorder:true,sample:true,al:{},forts:{c:'',n:'',e:'',s:'',w:''},rows:{}};
+  const s={v:1,n,castleName:'太陽城',enemyName:'敵国',showBorder:true,side:'L',sample:true,al:{},forts:{c:'',n:'',e:'',s:'',w:''},rows:{}};
   names.forEach((nm,i)=>{s.al[IDS[i]]={name:nm,note:'',color:cols[i],order:i,lx:null,ly:null};});
   for(let r=0;r<n;r++){let row='';for(let c=0;c<n;c++){let ch='.';
     if(c+r<n-1&&!inCastle(c,r,n)){
@@ -211,23 +213,23 @@ const str=(v,max,def)=>typeof v==='string'?v.slice(0,max):def;
 function normalize(d){
   if(!d||typeof d!=='object') return defaultState();
   const n=SIZES.includes(d.n)?d.n:22;
-  const o={v:1,n,castleName:str(d.castleName,12,'太陽城'),enemyName:str(d.enemyName,12,'敵国'),showBorder:d.showBorder!==false,sample:d.sample===true,al:{},forts:{},rows:{}};
+  const o={v:1,n,castleName:str(d.castleName,12,'太陽城'),enemyName:str(d.enemyName,12,'敵国'),showBorder:d.showBorder!==false,side:d.side==='R'?'R':'L',sample:d.sample===true,al:{},forts:{},rows:{}};
   if(d.al&&typeof d.al==='object') for(const id of Object.keys(d.al)){const v=d.al[id];
     if(id.length!==1||!IDS.includes(id)||!v||typeof v!=='object') continue;
     const ok=typeof v.lx==='number'&&typeof v.ly==='number'&&isFinite(v.lx)&&isFinite(v.ly);
     o.al[id]={name:str(v.name,10,''),note:str(v.note,14,''),color:/^#[0-9a-fA-F]{6}$/.test(v.color)?v.color:'#8a9bb8',order:+v.order||0,lx:ok?clamp(v.lx,0,n):null,ly:ok?clamp(v.ly,0,n):null};}
   for(const k of Object.keys(FORTS)){const v=d.forts&&d.forts[k];o.forts[k]=(typeof v==='string'&&o.al[v])?v:'';}
   for(let r=0;r<n;r++){const s=d.rows&&typeof d.rows['r'+r]==='string'?d.rows['r'+r]:'';let row='';
-    for(let c=0;c<n;c++){const ch=s[c];row+=(ch&&o.al[ch]&&paintableN(c,r,n,o.showBorder))?ch:'.';}
+    for(let c=0;c<n;c++){const ch=s[c];row+=(ch&&o.al[ch]&&paintableN(c,r,n,o.showBorder,o.side))?ch:'.';}
     o.rows['r'+r]=row;}
   return o;
 }
 let state=defaultState();
-let view='iso',tool='paint',sel=null,undoStack=[];
+let view='iso',tool='view',sel=null,undoStack=[];
 try{if(localStorage.getItem(LS+'-view')==='flat')view='flat';}catch(e){}
 const cell=(c,r)=>state.rows['r'+r][c];
 const setCell=(c,r,ch)=>{const k='r'+r,s=state.rows[k];state.rows[k]=s.slice(0,c)+ch+s.slice(c+1);};
-const paintable=(c,r)=>paintableN(c,r,state.n,state.showBorder);
+const paintable=(c,r)=>paintableN(c,r,state.n,state.showBorder,state.side);
 const sortedIds=()=>Object.keys(state.al).sort((a,b)=>state.al[a].order-state.al[b].order);
 function saveLocal(){}
 
@@ -248,14 +250,14 @@ function forgetPass(){pass=null;try{localStorage.removeItem(LS+'-pass');}catch(e
 function merge(t,p){for(const k in p){const v=p[k];
   if(v&&typeof v==='object'&&!Array.isArray(v)){if(!t[k]||typeof t[k]!=='object')t[k]={};merge(t[k],v);}else t[k]=v;}return t;}
 function toFields(s){
-  const f={'m:n':String(s.n),'m:castleName':s.castleName,'m:enemyName':s.enemyName,'m:showBorder':s.showBorder?'1':'0'};
+  const f={'m:n':String(s.n),'m:castleName':s.castleName,'m:enemyName':s.enemyName,'m:showBorder':s.showBorder?'1':'0','m:side':s.side||'L'};
   for(let r=0;r<s.n;r++)f['r:r'+r]=s.rows['r'+r];
   for(const id in s.al)f['a:'+id]=JSON.stringify(s.al[id]);
   for(const k in s.forts)f['f:'+k]=s.forts[k]||'';
   return f;
 }
 function fromFields(f){
-  const d={n:+f['m:n'],castleName:f['m:castleName'],enemyName:f['m:enemyName'],showBorder:String(f['m:showBorder'])!=='0',al:{},forts:{},rows:{}};
+  const d={n:+f['m:n'],castleName:f['m:castleName'],enemyName:f['m:enemyName'],showBorder:String(f['m:showBorder'])!=='0',side:f['m:side'],al:{},forts:{},rows:{}};
   for(const k in f){const v=f[k];
     if(k.startsWith('r:'))d.rows[k.slice(2)]=String(v);
     else if(k.startsWith('f:'))d.forts[k.slice(2)]=String(v);
@@ -402,7 +404,7 @@ function draw(ctx,g){
     const ch=cell(c,r),a=state.al[ch];poly(c,r,1,1);
     if(a){ctx.globalAlpha=0.88;ctx.fillStyle=a.color;ctx.fill();ctx.globalAlpha=1;
       const s=sums[ch]||(sums[ch]=[0,0,0]);s[0]+=c+0.5;s[1]+=r+0.5;s[2]++;}
-    else{ctx.fillStyle=state.showBorder&&c+r===n-1?'#05070f':state.showBorder&&c+r>n-1?'rgba(214,72,104,.5)':'rgba(74,120,232,.5)';ctx.fill();}
+    else{ctx.fillStyle=state.showBorder&&c+r===n-1?'#05070f':state.showBorder&&(state.side==='R'?c+r<n-1:c+r>n-1)?'rgba(214,72,104,.5)':'rgba(74,120,232,.5)';ctx.fill();}
     ctx.strokeStyle='rgba(255,255,255,.22)';ctx.stroke();
   }
   /* region outlines */
@@ -423,7 +425,7 @@ function draw(ctx,g){
   poly(c0,c0,K,K);ctx.fillStyle='rgba(12,22,66,.94)';ctx.fill();ctx.strokeStyle='rgba(160,200,255,.65)';ctx.lineWidth=2;ctx.stroke();
   const fc=fortCenters();let allText=state.castleName+state.enemyName+'北東南西砲台';
   for(const k of ['n','w','e','c','s']){
-    const p=P(fc[k][0],fc[k][1]),big=k==='c',R=big?u*2:u*0.74;
+    const p=P(fc[k][0],fc[k][1]),big=k==='c',isoV=view==='iso',R=big?(isoV?u*1.19:u*2):(isoV?u*0.62:u*0.74);
     const cy=dome(ctx,p[0],p[1],R,big);
     const holder=state.al[state.forts[k]],size=big?fs*1.1:fs*0.6;
     txt(ctx,big?state.castleName:FORTS[k],p[0],cy-(holder?size*0.5:0),size,'#ffffff','#0a1030');
@@ -440,7 +442,7 @@ function draw(ctx,g){
     txt(ctx,a.name||'?',p[0],p[1]-(a.note?fs*0.3:0),fs,'#ffffff','#0a1030');
     if(a.note)txt(ctx,a.note,p[0],p[1]+fs*0.62,fs*0.62,'#ffe27a','#0a1030');
   }
-  if(state.showBorder&&state.enemyName){const p=P(n*0.76,n*0.76);txt(ctx,state.enemyName,p[0],p[1],fs*1.5,'#12142a','#ffffff');}
+  if(state.showBorder&&state.enemyName){const ek=state.side==='R'?0.24:0.76,p=P(n*ek,n*ek);txt(ctx,state.enemyName,p[0],p[1],fs*1.5,'#12142a','#ffffff');}
   return allText;
 }
 function render(){
@@ -465,6 +467,7 @@ function setVal(el,v){if(document.activeElement!==el&&el.value!==v)el.value=v;}
 function renderUI(){
   if(!state.al[sel])sel=sortedIds()[0]||null;
   renderChips();
+  $('look').setAttribute('aria-pressed',String(tool==='view'));cv.style.touchAction=tool==='view'?'auto':'none';cv.style.cursor=tool==='view'?'default':'crosshair';
   $('erase').setAttribute('aria-pressed',String(tool==='erase'));
   $('move').setAttribute('aria-pressed',String(tool==='move'));
   $('v-iso').setAttribute('aria-pressed',String(view==='iso'));
@@ -477,7 +480,7 @@ function renderUI(){
       b.addEventListener('click',()=>{a.color=col;commit({al:{[sel]:{color:col}}});renderAll();});box.append(b);}}
   setVal($('castle-name'),state.castleName);setVal($('enemy-name'),state.enemyName);
   setVal($('size'),String(state.n));$('border').checked=state.showBorder;
-  $('hint').textContent=tool==='move'?'同盟名のラベルをつかんで、好きな位置へ動かせます。'
+  $('hint').textContent=tool==='view'?'見るモードです。触っても塗られません。塗るときは同盟をえらんでください。':tool==='move'?'同盟名のラベルをつかんで、好きな位置へ動かせます。'
     :tool==='erase'?'消しゴム中。マスをなぞると塗りが消えます。砲台・城をタップすると担当が外れます。'
     :a?'「'+(a.name||'名前なし')+'」で塗り中。マスをなぞると塗れます。砲台や城をタップすると担当同盟になります。':'まず「＋ 同盟を追加」で同盟を作ってください。';
   const ed=editable();document.querySelectorAll('[data-edit],.sw').forEach(el=>{el.disabled=!ed;});
@@ -495,7 +498,7 @@ function paintAt(fc,fr){
   setCell(c,r,ch);stroke.changed=true;
 }
 cv.addEventListener('pointerdown',e=>{
-  if(e.button)return;e.preventDefault();if(!canEdit())return;
+  if(e.button||tool==='view')return;e.preventDefault();if(!canEdit())return;
   const g=geom(),p=pt(e,g);
   if(tool==='move'){let best=null,bd=70;
     for(const l of lastLabels){const d=Math.hypot(l.x-p.x,l.y-p.y);if(d<bd){bd=d;best=l;}}
@@ -532,6 +535,7 @@ cv.addEventListener('pointerup',endStroke);cv.addEventListener('pointercancel',e
 /* ---------- controls ---------- */
 $('v-iso').addEventListener('click',()=>{view='iso';try{localStorage.setItem(LS+'-view','iso');}catch(e){}renderAll();});
 $('v-flat').addEventListener('click',()=>{view='flat';try{localStorage.setItem(LS+'-view','flat');}catch(e){}renderAll();});
+$('look').addEventListener('click',()=>{tool='view';renderUI();});
 $('erase').addEventListener('click',()=>{tool=tool==='erase'?'paint':'erase';renderUI();});
 $('move').addEventListener('click',()=>{tool=tool==='move'?'paint':'move';renderUI();});
 $('undo').addEventListener('click',()=>{
@@ -572,11 +576,19 @@ twoStep($('clear'),'塗りを全部消す',()=>{
 $('size').addEventListener('change',e=>{
   const nn=+e.target.value,on=state.n;if(!SIZES.includes(nn)||nn===on)return;const off=(nn-on)/2,rows={};
   for(let r=0;r<nn;r++){let row='';for(let c=0;c<nn;c++){const oc=c-off,or=r-off;
-    const ch=(oc>=0&&or>=0&&oc<on&&or<on)?state.rows['r'+or][oc]:'.';row+=paintableN(c,r,nn,state.showBorder)?ch:'.';}rows['r'+r]=row;}
+    const ch=(oc>=0&&or>=0&&oc<on&&or<on)?state.rows['r'+or][oc]:'.';row+=paintableN(c,r,nn,state.showBorder,state.side)?ch:'.';}rows['r'+r]=row;}
   for(const id in state.al){const a=state.al[id];if(a.lx!=null){a.lx=clamp(a.lx+off,0,nn);a.ly=clamp(a.ly+off,0,nn);}}
   state.n=nn;state.rows=rows;undoStack=[];commit({},true);renderAll();
 });
 $('border').addEventListener('change',e=>{state.showBorder=e.target.checked;state=normalize(state);undoStack=[];commit({},true);renderAll();});
+
+$('flip').addEventListener('click',()=>{
+  if(!editable())return;const n=state.n,rows={};
+  for(let r=0;r<n;r++){let row='';for(let c=0;c<n;c++)row+=state.rows['r'+(n-1-c)][n-1-r];rows['r'+r]=row;}
+  for(const id in state.al){const a=state.al[id];if(a.lx!=null){const x=a.lx;a.lx=n-a.ly;a.ly=n-x;}}
+  const f=state.forts,w=f.w;f.w=f.e;f.e=w;
+  state.rows=rows;state.side=state.side==='R'?'L':'R';state=normalize(state);undoStack=[];commit({},true);renderAll();
+});
 
 /* ---------- dialogs ---------- */
 let modalKind=null,picUrl=null;
