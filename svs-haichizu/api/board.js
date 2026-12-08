@@ -2,7 +2,7 @@
 const BASE = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
 const TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
 const PASS = process.env.EDIT_PASSWORD || '';
-const FIELD = /^(r:r\d{1,2}|a:[a-zA-Z0-9]|f:[cnesw]|m:(n|castleName|enemyName|showBorder|side))$/;
+const FIELD = /^(r:r\d{1,2}|a:[a-zA-Z0-9]|f:[cnesw]|m:(n|castleName|enemyName|showBorder|side|zone))$/;
 const ID = /^[a-z0-9]{4,16}$/;
 
 function fail(status, message) { const e = new Error(message); e.status = status; return e; }
