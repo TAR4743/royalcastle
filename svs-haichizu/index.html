@@ -461,13 +461,14 @@ function renderChips(){
     b.type='button';b.className='chip';b.setAttribute('aria-pressed',String(tool==='paint'&&sel===id));
     const d=document.createElement('span');d.className='dot';d.style.background=a.color;
     const t=document.createElement('span');t.textContent=a.name||'（名前なし）';
-    b.append(d,t);b.addEventListener('click',()=>{sel=id;tool='paint';renderUI();});box.append(b);}
+    b.append(d,t);b.addEventListener('click',()=>{sel=id;if(editable())tool='paint';else{tool='view';canEdit();}renderUI();});box.append(b);}
 }
 function setVal(el,v){if(document.activeElement!==el&&el.value!==v)el.value=v;}
 function renderUI(){
   if(!state.al[sel])sel=sortedIds()[0]||null;
+  if(!editable())tool='view';
   renderChips();
-  $('look').setAttribute('aria-pressed',String(tool==='view'));cv.style.touchAction=tool==='view'?'auto':'none';cv.style.cursor=tool==='view'?'default':'crosshair';
+  $('look').setAttribute('aria-pressed',String(tool==='view'));cv.style.touchAction=tool==='view'?'auto':'pinch-zoom';cv.style.cursor=tool==='view'?'default':'crosshair';
   $('erase').setAttribute('aria-pressed',String(tool==='erase'));
   $('move').setAttribute('aria-pressed',String(tool==='move'));
   $('v-iso').setAttribute('aria-pressed',String(view==='iso'));
@@ -480,9 +481,9 @@ function renderUI(){
       b.addEventListener('click',()=>{a.color=col;commit({al:{[sel]:{color:col}}});renderAll();});box.append(b);}}
   setVal($('castle-name'),state.castleName);setVal($('enemy-name'),state.enemyName);
   setVal($('size'),String(state.n));$('border').checked=state.showBorder;
-  $('hint').textContent=tool==='view'?'見るモードです。触っても塗られません。塗るときは同盟をえらんでください。':tool==='move'?'同盟名のラベルをつかんで、好きな位置へ動かせます。'
+  $('hint').textContent=tool==='view'?'見るモードです。触っても塗られず、拡大や移動は自由にできます。塗るときは同盟をえらんでください。':tool==='move'?'同盟名のラベルをつかんで、好きな位置へ動かせます。'
     :tool==='erase'?'消しゴム中。マスをなぞると塗りが消えます。砲台・城をタップすると担当が外れます。'
-    :a?'「'+(a.name||'名前なし')+'」で塗り中。マスをなぞると塗れます。砲台や城をタップすると担当同盟になります。':'まず「＋ 同盟を追加」で同盟を作ってください。';
+    :a?'「'+(a.name||'名前なし')+'」で塗り中。マスをなぞると塗れます。砲台や城をタップすると担当同盟になります。2本指なら塗らずに拡大できます。':'まず「＋ 同盟を追加」で同盟を作ってください。';
   const ed=editable();document.querySelectorAll('[data-edit],.sw').forEach(el=>{el.disabled=!ed;});
   if(!ed)$('hint').textContent=cur?'見るだけのモードです。塗るには「編集する（合言葉）」を押してください。':'まだ保存された王城戦がありません。「＋ 新しい王城戦」から作成してください。';
   syncRec();setStatus();
@@ -497,25 +498,33 @@ function paintAt(fc,fr){
   if(!(('r'+r) in stroke.before))stroke.before['r'+r]=state.rows['r'+r];
   setCell(c,r,ch);stroke.changed=true;
 }
+const ptrs=new Set();
+cv.addEventListener('pointerdown',e=>{ptrs.add(e.pointerId);if(ptrs.size>1)cancelStroke();},true);
+['pointerup','pointercancel'].forEach(t=>window.addEventListener(t,e=>{ptrs.delete(e.pointerId);},true));
+function cancelStroke(){
+  if(!stroke)return;const s=stroke;stroke=null;
+  if(s.type==='paint'){for(const k in s.before)state.rows[k]=s.before[k];}
+  else if(s.type==='move'){const a=state.al[s.id];if(a){a.lx=s.orig[0];a.ly=s.orig[1];}}
+  render();if(pendingSnap){const p=pendingSnap;pendingSnap=null;onSnap(p);}
+}
 cv.addEventListener('pointerdown',e=>{
-  if(e.button||tool==='view')return;e.preventDefault();if(!canEdit())return;
+  if(e.button||tool==='view'||!editable()||ptrs.size>1)return;e.preventDefault();
   const g=geom(),p=pt(e,g);
   if(tool==='move'){let best=null,bd=70;
     for(const l of lastLabels){const d=Math.hypot(l.x-p.x,l.y-p.y);if(d<bd){bd=d;best=l;}}
-    if(best){stroke={type:'move',id:best.id};try{cv.setPointerCapture(e.pointerId);}catch(x){}}
+    if(best){stroke={type:'move',id:best.id,orig:[state.al[best.id].lx,state.al[best.id].ly]};try{cv.setPointerCapture(e.pointerId);}catch(x){}}
     return;}
   const q=g.inv(p.x,p.y),c=Math.floor(q[0]),r=Math.floor(q[1]);
   if(inCastle(c,r,state.n)){
     const fc=fortCenters();let key='c';
     for(const k of ['n','e','s','w'])if(Math.hypot(fc[k][0]-q[0],fc[k][1]-q[1])<1.15)key=k;
-    const old=state.forts[key],val=tool==='erase'?'':(old===sel?'':(sel||''));
-    if(val!==old){undoStack.push({forts:{[key]:old}});state.forts[key]=val;commit({forts:{[key]:val}});renderAll();}
-    return;}
+    try{cv.setPointerCapture(e.pointerId);}catch(x){}
+    stroke={type:'fort',key};return;}
   try{cv.setPointerCapture(e.pointerId);}catch(x){}
   stroke={type:'paint',before:{},changed:false,last:q};paintAt(q[0],q[1]);if(stroke.changed)render();
 });
 cv.addEventListener('pointermove',e=>{
-  if(!stroke)return;const g=geom(),p=pt(e,g),q=g.inv(p.x,p.y);
+  if(!stroke||stroke.type==='fort')return;const g=geom(),p=pt(e,g),q=g.inv(p.x,p.y);
   if(stroke.type==='move'){const a=state.al[stroke.id];if(!a)return;
     a.lx=Math.round(clamp(q[0],0,state.n)*10)/10;a.ly=Math.round(clamp(q[1],0,state.n)*10)/10;stroke.changed=true;render();return;}
   const l=stroke.last,dist=Math.hypot(q[0]-l[0],q[1]-l[1]),steps=Math.max(1,Math.ceil(dist/0.4)),was=stroke.changed;
@@ -525,19 +534,21 @@ cv.addEventListener('pointermove',e=>{
 });
 function endStroke(){
   if(!stroke)return;const s=stroke;stroke=null;
-  if(s.type==='move'){const a=state.al[s.id];if(a&&s.changed)commit({al:{[s.id]:{lx:a.lx,ly:a.ly}}});}
+  if(s.type==='fort'){const key=s.key,old=state.forts[key],val=tool==='erase'?'':(old===sel?'':(sel||''));
+    if(val!==old){undoStack.push({forts:{[key]:old}});state.forts[key]=val;commit({forts:{[key]:val}});renderAll();}}
+  else if(s.type==='move'){const a=state.al[s.id];if(a&&s.changed)commit({al:{[s.id]:{lx:a.lx,ly:a.ly}}});}
   else if(s.changed){const rows={};for(const k in s.before)rows[k]=state.rows[k];
     undoStack.push({rows:s.before});if(undoStack.length>60)undoStack.shift();commit({rows});renderUI();}
   if(pendingSnap){const p=pendingSnap;pendingSnap=null;onSnap(p);}
 }
-cv.addEventListener('pointerup',endStroke);cv.addEventListener('pointercancel',endStroke);
+cv.addEventListener('pointerup',endStroke);cv.addEventListener('pointercancel',cancelStroke);
 
 /* ---------- controls ---------- */
 $('v-iso').addEventListener('click',()=>{view='iso';try{localStorage.setItem(LS+'-view','iso');}catch(e){}renderAll();});
 $('v-flat').addEventListener('click',()=>{view='flat';try{localStorage.setItem(LS+'-view','flat');}catch(e){}renderAll();});
 $('look').addEventListener('click',()=>{tool='view';renderUI();});
-$('erase').addEventListener('click',()=>{tool=tool==='erase'?'paint':'erase';renderUI();});
-$('move').addEventListener('click',()=>{tool=tool==='move'?'paint':'move';renderUI();});
+$('erase').addEventListener('click',()=>{if(!canEdit())return;tool=tool==='erase'?'paint':'erase';renderUI();});
+$('move').addEventListener('click',()=>{if(!canEdit())return;tool=tool==='move'?'paint':'move';renderUI();});
 $('undo').addEventListener('click',()=>{
   const u=undoStack.pop();if(!u)return;const p={};
   if(u.rows){p.rows={};for(const k in u.rows)if(k in state.rows){state.rows[k]=u.rows[k];p.rows[k]=u.rows[k];}}
