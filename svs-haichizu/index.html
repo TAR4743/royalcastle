@@ -135,6 +135,7 @@ button:disabled,input:disabled,select:disabled{opacity:.45;cursor:not-allowed}
     </div>
     <div id="al-colors" role="group" aria-label="色"></div>
     <label class="check" for="al-nn"><input type="checkbox" id="al-nn" data-edit> この区画には番号を付けない（フリーゾーンなど）</label>
+    <label class="check" for="al-last"><input type="checkbox" id="al-last" data-edit> 番号を最後に回す</label>
     <div class="row">
       <button type="button" class="btn" id="al-reset" data-edit>ラベル位置を自動に戻す</button>
       <button type="button" class="btn danger" id="al-del" data-edit>この同盟を削除</button>
@@ -287,7 +288,7 @@ function normalize(d){
   if(d.al&&typeof d.al==='object') for(const id of Object.keys(d.al)){const v=d.al[id];
     if(id.length!==1||!IDS.includes(id)||!v||typeof v!=='object') continue;
     const ok=typeof v.lx==='number'&&typeof v.ly==='number'&&isFinite(v.lx)&&isFinite(v.ly);
-    o.al[id]={name:str(v.name,10,''),note:str(v.note,14,''),color:/^#[0-9a-fA-F]{6}$/.test(v.color)?v.color:'#8a9bb8',order:+v.order||0,nn:v.nn===true,lx:ok?clamp(v.lx,0,n):null,ly:ok?clamp(v.ly,0,n):null};}
+    o.al[id]={name:str(v.name,10,''),note:str(v.note,14,''),color:/^#[0-9a-fA-F]{6}$/.test(v.color)?v.color:'#8a9bb8',order:+v.order||0,nn:v.nn===true,last:v.last===true?true:v.last===false?false:undefined,lx:ok?clamp(v.lx,0,n):null,ly:ok?clamp(v.ly,0,n):null};}
   for(const k of Object.keys(FORTS)){const v=d.forts&&d.forts[k];o.forts[k]=(typeof v==='string'&&o.al[v])?v:'';}
   o.notes={};
   if(d.notes&&typeof d.notes==='object') for(const id of Object.keys(d.notes)){const v=d.notes[id];
@@ -307,12 +308,13 @@ const setCell=(c,r,ch)=>{const k='r'+r,s=state.rows[k];state.rows[k]=s.slice(0,c
 const paintable=(c,r)=>paintableN(c,r,state.n,state.showBorder,state.side);
 const sortedIds=()=>Object.keys(state.al).sort((a,b)=>state.al[a].order-state.al[b].order);
 /* region numbers: start at north, go counterclockwise (north, west, south, east) by each region's centre */
+const isLast=a=>a.last===true||(a.last===undefined&&/フリー/.test(a.name));
 const alNums=()=>{
   const n=state.n,sum={};
   for(let r=0;r<n;r++){const row=state.rows['r'+r];for(let c=0;c<n;c++){const ch=row[c];if(ch!=='.'){const t=sum[ch]||(sum[ch]=[0,0,0]);t[0]+=c+0.5;t[1]+=r+0.5;t[2]++;}}}
   const ids=sortedIds().filter(id=>!state.al[id].nn),key={};
-  for(const id of ids){const t=sum[id];if(!t){key[id]=99;continue;}
-    const dc=t[0]/t[2]-n/2,dr=t[1]/t[2]-n/2;let a=Math.atan2(-(dc+dr),dc-dr)+0.1;if(a<0)a+=Math.PI*2;key[id]=a;}
+  for(const id of ids){const t=sum[id],late=isLast(state.al[id])?100:0;if(!t){key[id]=50+late;continue;}
+    const dc=t[0]/t[2]-n/2,dr=t[1]/t[2]-n/2;let a=Math.atan2(-(dc+dr),dc-dr)+0.1;if(a<0)a+=Math.PI*2;key[id]=a+late;}
   ids.sort((x,y)=>key[x]-key[y]||state.al[x].order-state.al[y].order);
   const m={};ids.forEach((id,i)=>{m[id]=i+1;});return m;
 };
@@ -661,7 +663,7 @@ function renderUI(){
   $('v-iso').setAttribute('aria-pressed',String(view==='iso'));
   $('v-flat').setAttribute('aria-pressed',String(view==='flat'));
   const a=state.al[sel];$('editor').hidden=!a;
-  if(a){setVal($('al-name'),a.name);setVal($('al-note'),a.note);$('al-nn').checked=!!a.nn;
+  if(a){setVal($('al-name'),a.name);setVal($('al-note'),a.note);$('al-nn').checked=!!a.nn;$('al-last').checked=isLast(a);
     const box=$('al-colors');box.textContent='';
     for(const col of PALETTE){const b=document.createElement('button');b.type='button';b.className='sw';b.style.background=col;
       b.setAttribute('aria-label','色 '+col);b.setAttribute('aria-pressed',String(a.color.toLowerCase()===col));
@@ -764,6 +766,7 @@ $('al-note').addEventListener('input',e=>{const a=state.al[sel];if(!a)return;con
 $('castle-name').addEventListener('input',e=>{state.castleName=e.target.value.slice(0,12);typed(()=>({castleName:state.castleName}));});
 $('enemy-name').addEventListener('input',e=>{state.enemyName=e.target.value.slice(0,12);typed(()=>({enemyName:state.enemyName}));});
 $('al-nn').addEventListener('change',e=>{const a=state.al[sel];if(!a||!editable())return;a.nn=e.target.checked;commit({al:{[sel]:{nn:a.nn}}});renderAll();});
+$('al-last').addEventListener('change',e=>{const a=state.al[sel];if(!a||!editable())return;a.last=e.target.checked;commit({al:{[sel]:{last:a.last}}});renderAll();});
 $('al-reset').addEventListener('click',()=>{const a=state.al[sel];if(!a)return;a.lx=a.ly=null;commit({al:{[sel]:{lx:null,ly:null}}});render();});
 function twoStep(btn,label,run){let armed=false,t=null;
   btn.addEventListener('click',()=>{if(!armed){armed=true;btn.textContent='もう一度押すと実行';t=setTimeout(()=>{armed=false;btn.textContent=label;},3000);return;}
