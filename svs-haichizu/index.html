@@ -483,7 +483,7 @@ function drawCannon(ctx,x,y,R,ang,col){
   ctx.fillStyle='#3a3f5c';ctx.beginPath();ctx.arc(x,by,R*0.35,0,Math.PI*2);ctx.fill();ctx.strokeStyle='rgba(220,230,255,.65)';ctx.lineWidth=1.5;ctx.stroke();
 }
 const IMG={};
-for(const k of ['castle','cn','cs','ce']){const im=new Image();im.onload=()=>{IMG[k]=im;render();};im.src='img/'+k+'.png';}
+for(const k of ['castle','cn','cs','ce']){const im=new Image();im.onload=()=>{IMG[k]=im;render();};im.src='img/'+(k==='castle'?'castle2':k)+'.png';}
 function fortCenters(){const n=state.n,c0=(n-K)/2;
   return{n:[c0+K-0.5,c0+0.5],w:[c0+0.5,c0+0.5],e:[c0+K-0.5,c0+K-0.5],c:[n/2,n/2],s:[c0+0.5,c0+K-0.5]};}
 function draw(ctx,g){
