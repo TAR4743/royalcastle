@@ -306,7 +306,16 @@ const cell=(c,r)=>state.rows['r'+r][c];
 const setCell=(c,r,ch)=>{const k='r'+r,s=state.rows[k];state.rows[k]=s.slice(0,c)+ch+s.slice(c+1);};
 const paintable=(c,r)=>paintableN(c,r,state.n,state.showBorder,state.side);
 const sortedIds=()=>Object.keys(state.al).sort((a,b)=>state.al[a].order-state.al[b].order);
-const alNums=()=>{const m={};let i=0;for(const id of sortedIds())if(!state.al[id].nn)m[id]=++i;return m;};
+/* region numbers: start at north, go counterclockwise (north, west, south, east) by each region's centre */
+const alNums=()=>{
+  const n=state.n,sum={};
+  for(let r=0;r<n;r++){const row=state.rows['r'+r];for(let c=0;c<n;c++){const ch=row[c];if(ch!=='.'){const t=sum[ch]||(sum[ch]=[0,0,0]);t[0]+=c+0.5;t[1]+=r+0.5;t[2]++;}}}
+  const ids=sortedIds().filter(id=>!state.al[id].nn),key={};
+  for(const id of ids){const t=sum[id];if(!t){key[id]=99;continue;}
+    const dc=t[0]/t[2]-n/2,dr=t[1]/t[2]-n/2;let a=Math.atan2(-(dc+dr),dc-dr)+0.1;if(a<0)a+=Math.PI*2;key[id]=a;}
+  ids.sort((x,y)=>key[x]-key[y]||state.al[x].order-state.al[y].order);
+  const m={};ids.forEach((id,i)=>{m[id]=i+1;});return m;
+};
 const sortedNotes=()=>Object.keys(state.notes).sort((a,b)=>state.notes[a].o-state.notes[b].o);
 function saveLocal(){}
 
